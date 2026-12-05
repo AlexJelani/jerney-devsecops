@@ -13,7 +13,7 @@ infrastructure as code, hardened containers, Kubernetes on AWS EKS, a security-f
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Repository setup | Done |
-| 3 | Multi-stage, non-root Dockerfiles; Docker Compose | Planned |
+| 3 | Multi-stage, non-root Dockerfiles; Docker Compose | Done |
 | 4 | Kubernetes manifests, NetworkPolicies, pod security context | Planned |
 | 5 | GitHub Actions: ESLint, npm audit (SCA), build and push to GHCR, Trivy, Checkov, Hadolint, manifest tag bump | Planned |
 | 8 | SAST (Semgrep/CodeQL), DAST (OWASP ZAP), SBOM + Cosign signing, AI-assisted triage of scanner findings, LLM security tests | Planned |
@@ -29,13 +29,26 @@ Phase 1 (manual EC2 deployment) is documented by the upstream project in `deploy
 Browser ──▶ Frontend (React, Nginx :80) ──▶ Backend (Express :5000) ──▶ PostgreSQL :5432
 ```
 
-## Run locally (without containers)
+## Run locally with Docker Compose
 
 ```bash
-# PostgreSQL 16 running locally with a database and user for the app
-cd backend && npm install && cp .env.example .env && npm start   # API on :5000
-cd frontend && npm install && npm run dev                         # UI on :5173
+cp .env.example .env        # then set DB_PASSWORD to a long random value
+docker compose up --build
+# open http://localhost:8080
 ```
+
+## Container hardening
+
+| Control | Where |
+| --- | --- |
+| Multi-stage builds; only production dependencies in the backend image | `backend/Dockerfile`, `frontend/Dockerfile` |
+| Pinned base image versions (Node 24 LTS, nginx-unprivileged, Postgres 16) | Dockerfiles, `docker-compose.yml` |
+| Non-root users by numeric UID (backend 1000, frontend 101, Postgres 70) | Dockerfiles, `docker-compose.yml` |
+| Read-only root filesystem, all Linux capabilities dropped, `no-new-privileges` | `docker-compose.yml` |
+| Database on an internal network the frontend cannot reach | `docker-compose.yml` |
+| App files owned by root, so the runtime user cannot modify code | `backend/Dockerfile` |
+| Security headers including a Content-Security-Policy; `server_tokens off` | `frontend/nginx.conf` |
+| Health checks on every service; frontend port bound to localhost only | Dockerfiles, `docker-compose.yml` |
 
 ## Known security findings to fix in later phases
 
