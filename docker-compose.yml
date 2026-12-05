@@ -37,13 +37,11 @@ services:
     build: ./backend
     image: jerney-backend:local
     <<: *hardening
+    env_file: .env                      # DB_NAME, DB_USER, DB_PASSWORD (never committed)
     environment:
       PORT: 5000
       DB_HOST: jerney-db
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-jerney_db}
-      DB_USER: ${DB_USER:-jerney_user}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     depends_on:
       jerney-db:
         condition: service_healthy
