@@ -37,6 +37,37 @@ is kept in `deploy/` for reference.
 Browser ──▶ Frontend (React, Nginx :80) ──▶ Backend (Express :5000) ──▶ PostgreSQL :5432
 ```
 
+## Prerequisites
+
+Local tooling used across the phases. Versions are the minimums this project is tested with.
+
+| Tool | Minimum | Used for |
+| --- | --- | --- |
+| Git | any recent | Source control |
+| Docker (Docker Desktop or OrbStack) | 24+ | Building and running the containers |
+| Node.js / npm | 20+ | Frontend and backend builds, ESLint, `npm audit` |
+| AWS CLI | v2 | EKS access and Terraform authentication |
+| Terraform | 1.5+ (tfenv recommended) | Infrastructure as code (Phase 2) |
+| kubectl, Helm | current | Kubernetes deployment (Phases 4 and 6) |
+| kind | current | Local Kubernetes cluster for testing manifests |
+| Python | 3.10+ | pre-commit and Python-based scanners |
+| pre-commit | 3+ | Running the security hooks before each commit |
+| Gitleaks | 8+ | Secret scanning |
+| Trivy | current | Image and dependency vulnerability scanning |
+| Hadolint | current | Dockerfile linting |
+| Checkov | 3+ | IaC and Kubernetes misconfiguration scanning |
+| Semgrep | current | Static analysis (SAST) |
+| GitHub CLI (`gh`) | current | Pull requests and Actions from the terminal |
+
+On macOS everything installs with Homebrew:
+
+```bash
+brew install git node awscli tfenv kubectl helm kind pre-commit gitleaks trivy hadolint checkov semgrep gh
+```
+
+Make sure `aws --version` reports `aws-cli/2.x`: an older v1 from another Python install (for example Anaconda)
+earlier on your `PATH` will shadow it.
+
 ## Run locally with Docker Compose
 
 ```bash
@@ -65,7 +96,7 @@ ask before creating or exposing AWS resources, no stored cloud keys, and never w
 | Control | Where |
 | --- | --- |
 | Multi-stage builds; only production dependencies in the backend image | `backend/Dockerfile`, `frontend/Dockerfile` |
-| Pinned base image versions (Node 24 LTS, nginx-unprivileged, Postgres 16) | Dockerfiles, `docker-compose.yml` |
+| Base images pinned to version tag and `sha256` digest (Node 24 LTS, nginx-unprivileged, Postgres 16) | Dockerfiles, `docker-compose.yml` |
 | Non-root users by numeric UID (backend 1000, frontend 101, Postgres 70) | Dockerfiles, `docker-compose.yml` |
 | Read-only root filesystem, all Linux capabilities dropped, `no-new-privileges` | `docker-compose.yml` |
 | Database on an internal network the frontend cannot reach | `docker-compose.yml` |
