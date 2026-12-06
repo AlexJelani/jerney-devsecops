@@ -29,12 +29,13 @@ concurrency:
 
 env:
   NODE_VERSION: "24"
-  # Tool versions are pinned with integrity checks: Gitleaks by SHA-256 below, Semgrep and
-  # Checkov by hash-locked requirements in .github/tools/, Snyk by .github/tools/snyk/package-lock.json.
-  GITLEAKS_VERSION: "8.30.1"
-  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
-  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  # Scanners run from official images pinned by digest, so what runs is exactly what was reviewed.
+  # Snyk is pinned with an integrity hash in .github/tools/snyk/package-lock.json.
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+  CHECKOV_IMAGE: bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   exceptions:
@@ -77,15 +78,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install Gitleaks
-        run: |
-          curl -sSfL -o gitleaks.tgz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum --check --strict
-          tar -xzf gitleaks.tgz gitleaks
       - name: Gitleaks
         run: |
-          ./gitleaks git . --config .gitleaks.toml --redact --no-banner \
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git . --config .gitleaks.toml --redact --no-banner \
             --report-format sarif --report-path gitleaks.sarif
       - name: Upload Gitleaks results
         if: always() && hashFiles('gitleaks.sarif') != ''
@@ -129,14 +126,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Install Semgrep
-        run: pip install --disable-pip-version-check --require-hashes -r .github/tools/semgrep.txt
       - name: Semgrep
         run: |
-          semgrep scan --metrics=off --error \
+          docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp "$SEMGREP_IMAGE" \
+            semgrep scan --metrics=off --error \
             --config p/javascript --config p/react --config p/nodejsscan \
             --config p/expressjs --config p/secrets \
             --sarif --sarif-output=semgrep.sarif --text \
@@ -220,11 +213,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Install Checkov
-        run: pip install --disable-pip-version-check --require-hashes -r .github/tools/checkov.txt
       - name: Checkov
         id: checkov
         # Only checks listed in security/exceptions.yaml (validated and unexpired) are skipped.
@@ -234,17 +222,17 @@ jobs:
             skip_args=(--skip-check "$CHECKOV_SKIPS")
             echo "Skipping accepted risks: $CHECKOV_SKIPS"
           fi
-          checkov --directory . \
+          docker run --rm -v "$PWD:/src" -w /src "$CHECKOV_IMAGE" \
+            --directory . \
             --framework kubernetes github_actions dockerfile \
             "${skip_args[@]}" \
-            --output cli --output sarif --output-file-path console,checkov-results \
+            --output cli --output sarif --output-file-path console,checkov.sarif \
             --compact
       - name: Upload Checkov results
-        # hashFiles() cannot read the whole workspace after a Checkov run, so key off the step instead.
         if: always() && (steps.checkov.outcome == 'success' || steps.checkov.outcome == 'failure')
         uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
         with:
-          sarif_file: checkov-results/results_sarif.sarif
+          sarif_file: checkov.sarif
           category: checkov
 
   image-scan:
