@@ -31,3 +31,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Pinned CI tools (hash-locked)
+  - package-ecosystem: pip
+    directory: /.github/tools
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+
+  - package-ecosystem: npm
+    directory: /.github/tools/snyk
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}

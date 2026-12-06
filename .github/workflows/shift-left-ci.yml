@@ -29,10 +29,10 @@ concurrency:
 
 env:
   NODE_VERSION: "24"
+  # Tool versions are pinned with integrity checks: Gitleaks by SHA-256 below, Semgrep and
+  # Checkov by hash-locked requirements in .github/tools/, Snyk by .github/tools/snyk/package-lock.json.
   GITLEAKS_VERSION: "8.30.1"
-  SEMGREP_VERSION: "1.188.0"
-  SNYK_VERSION: "1.1309.1"
-  CHECKOV_VERSION: "3.4.14"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
   HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
   TRIVY_IMAGE: aquasec/trivy:0.77.0
 
@@ -81,6 +81,7 @@ jobs:
         run: |
           curl -sSfL -o gitleaks.tgz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum --check --strict
           tar -xzf gitleaks.tgz gitleaks
       - name: Gitleaks
         run: |
@@ -132,7 +133,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Semgrep
-        run: pip install --disable-pip-version-check "semgrep==${SEMGREP_VERSION}"
+        run: pip install --disable-pip-version-check --require-hashes -r .github/tools/semgrep.txt
       - name: Semgrep
         run: |
           semgrep scan --metrics=off --error \
@@ -175,7 +176,8 @@ jobs:
         working-directory: ${{ matrix.service }}
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx --yes "snyk@${SNYK_VERSION}" test --severity-threshold=high
+          npm ci --prefix ../.github/tools/snyk --ignore-scripts --no-audit --no-fund
+          ../.github/tools/snyk/node_modules/.bin/snyk test --severity-threshold=high
       - name: Snyk not configured
         if: env.SNYK_TOKEN == ''
         run: echo "::warning::SNYK_TOKEN secret is not set, so the Snyk step did not run. npm audit still gates this job."
@@ -222,8 +224,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Checkov
-        run: pip install --disable-pip-version-check "checkov==${CHECKOV_VERSION}"
+        run: pip install --disable-pip-version-check --require-hashes -r .github/tools/checkov.txt
       - name: Checkov
+        id: checkov
         # Only checks listed in security/exceptions.yaml (validated and unexpired) are skipped.
         run: |
           skip_args=()
@@ -237,7 +240,8 @@ jobs:
             --output cli --output sarif --output-file-path console,checkov-results \
             --compact
       - name: Upload Checkov results
-        if: always() && hashFiles('checkov-results/results_sarif.sarif') != ''
+        # hashFiles() cannot read the whole workspace after a Checkov run, so key off the step instead.
+        if: always() && (steps.checkov.outcome == 'success' || steps.checkov.outcome == 'failure')
         uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
         with:
           sarif_file: checkov-results/results_sarif.sarif

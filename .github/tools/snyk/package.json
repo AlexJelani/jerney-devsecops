@@ -1,0 +1,8 @@
+{
+  "name": "ci-snyk",
+  "private": true,
+  "description": "Pins the Snyk CLI used by the Shift-left CI workflow (installed with npm ci for integrity checks).",
+  "dependencies": {
+    "snyk": "1.1309.1"
+  }
+}
