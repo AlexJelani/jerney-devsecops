@@ -16,7 +16,7 @@ Twelve phases, each landing as one reviewed pull request.
 | --- | --- | --- |
 | 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
 | 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Containers done; metrics next |
-| 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates | Planned |
+| 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates ([workflow](.github/workflows/shift-left-ci.yml)) | Done |
 | 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM | Planned |
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing | Planned |
 | 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests in review |

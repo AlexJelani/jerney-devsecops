@@ -12,6 +12,10 @@ FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf4
 ENV NODE_ENV=production \
     PORT=5000
 WORKDIR /app
+# The runtime never installs packages, so remove npm, npx and corepack: fewer CVEs (npm bundles
+# its own tar, glob, etc.) and no package manager for an attacker to use.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 # App files stay owned by root and read-only to the runtime user.
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./

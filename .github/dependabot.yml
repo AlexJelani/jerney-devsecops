@@ -1,0 +1,38 @@
+# Keeps dependencies current. Every update arrives as a PR and must pass the Shift-left CI gates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Pinned CI tools (hash-locked)
+  - package-ecosystem: npm
+    directory: /.github/tools/snyk
+    schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
