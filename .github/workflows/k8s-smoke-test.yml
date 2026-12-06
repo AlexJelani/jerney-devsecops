@@ -1,0 +1,101 @@
+name: Kubernetes smoke test (kind)
+
+# Deploys the k8s/ manifests to a throwaway kind cluster and checks that the app
+# works end to end and that NetworkPolicies block traffic they should block.
+
+on:
+  pull_request:
+    paths:
+      - "k8s/**"
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/k8s-smoke-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build app images
+        run: |
+          docker build -t ghcr.io/alexjelani/jerney-backend:dev backend
+          docker build -t ghcr.io/alexjelani/jerney-frontend:dev frontend
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: jerney
+          wait: 120s
+
+      - name: Load images into kind
+        run: |
+          kind load docker-image ghcr.io/alexjelani/jerney-backend:dev --name jerney
+          kind load docker-image ghcr.io/alexjelani/jerney-frontend:dev --name jerney
+
+      - name: Create namespace and DB secret
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl -n jerney create secret generic jerney-db-credentials \
+            --from-literal=DB_PASSWORD="$(openssl rand -hex 24)"
+
+      - name: Apply manifests
+        # Images were loaded locally, so use IfNotPresent instead of Always for this test only.
+        run: |
+          kubectl kustomize k8s \
+            | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' \
+            | kubectl apply -f -
+
+      - name: Wait for rollout
+        run: |
+          kubectl -n jerney rollout status statefulset/jerney-db --timeout=180s
+          kubectl -n jerney rollout status deployment/jerney-backend --timeout=180s
+          kubectl -n jerney rollout status deployment/jerney-frontend --timeout=180s
+
+      - name: End-to-end check through the frontend
+        run: |
+          kubectl -n jerney port-forward svc/jerney-frontend 8080:80 > /tmp/pf.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/api/health
+          curl -fsS -X POST http://127.0.0.1:8080/api/posts \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"smoke test","content":"created by CI in kind"}'
+          curl -fsS http://127.0.0.1:8080/api/posts | grep -q "smoke test"
+          echo "App works end to end."
+
+      - name: NetworkPolicy check (frontend must NOT reach the database)
+        run: |
+          if kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-db 5432; then
+            echo "::error::frontend pod reached jerney-db:5432; NetworkPolicy is not enforced"
+            exit 1
+          fi
+          echo "Blocked as expected."
+
+      - name: Pod security check (all pods non-root, read-only root filesystem)
+        run: |
+          kubectl -n jerney get pods -o json | jq -e '
+            [.items[].spec.containers[].securityContext.readOnlyRootFilesystem] | all' > /dev/null
+          for d in deploy/jerney-backend deploy/jerney-frontend statefulset/jerney-db; do
+            uid=$(kubectl -n jerney exec "$d" -- id -u)
+            echo "$d runs as uid $uid"
+            test "$uid" != "0"
+          done
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n jerney get all,networkpolicy,pvc -o wide || true
+          kubectl -n jerney describe pods || true
+          kubectl -n jerney logs --all-containers --prefix -l app.kubernetes.io/part-of=jerney --tail=100 || true

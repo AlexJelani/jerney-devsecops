@@ -1,8 +1,19 @@
+const fs = require('fs');
 const { Pool } = require('pg');
+
+// Prefer a mounted secret file (Kubernetes) over an environment variable,
+// so the password never appears in the process environment.
+function readDbPassword() {
+  const file = process.env.DB_PASSWORD_FILE;
+  if (file) {
+    return fs.readFileSync(file, 'utf8').trim();
+  }
+  return process.env.DB_PASSWORD;
+}
 
 const pool = new Pool({
   user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
+  password: readDbPassword(),
   host: process.env.DB_HOST,
   port: parseInt(process.env.DB_PORT, 10),
   database: process.env.DB_NAME,

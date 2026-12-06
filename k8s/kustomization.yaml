@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Apply with:  kubectl apply -k k8s/
+# The DB credentials Secret is NOT in git; create it first (see k8s/README.md).
+resources:
+  - namespace.yaml
+  - network-policies.yaml
+  - db-config.yaml
+  - postgres.yaml
+  - backend.yaml
+  - frontend.yaml

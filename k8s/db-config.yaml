@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jerney-db-config
+  namespace: jerney
+data:
+  DB_NAME: jerney_db
+  DB_USER: jerney_user
