@@ -1,0 +1,71 @@
+# Local run of the full 3-tier app:
+#   cp .env.example .env   (then set DB_PASSWORD)
+#   docker compose up --build
+# Open http://localhost:8080
+
+name: jerney
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  jerney-db:
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    <<: *hardening
+    user: "70:70"                       # the image's postgres user
+    environment:
+      POSTGRES_DB: ${DB_NAME:-jerney_db}
+      POSTGRES_USER: ${DB_USER:-jerney_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]                 # not reachable from the frontend network
+    mem_limit: 512m
+
+  jerney-backend:
+    build: ./backend
+    image: jerney-backend:local
+    <<: *hardening
+    env_file: .env                      # DB_NAME, DB_USER, DB_PASSWORD (never committed)
+    environment:
+      PORT: 5000
+      DB_HOST: jerney-db
+      DB_PORT: 5432
+    depends_on:
+      jerney-db:
+        condition: service_healthy
+    networks: [backend, frontend]
+    mem_limit: 256m
+
+  jerney-frontend:
+    build: ./frontend
+    image: jerney-frontend:local
+    <<: *hardening
+    tmpfs:
+      - /tmp                            # nginx pid and temp files
+    ports:
+      - "127.0.0.1:8080:8080"           # bound to localhost only
+    depends_on:
+      jerney-backend:
+        condition: service_healthy
+    networks: [frontend]
+    mem_limit: 128m
+
+networks:
+  frontend: {}
+  backend:
+    internal: true                      # DB and backend get no outbound internet
+
+volumes:
+  db-data: {}
