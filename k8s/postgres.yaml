@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jerney-db
+  namespace: jerney
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jerney-db
+  namespace: jerney
+  labels:
+    app: jerney-db
+spec:
+  clusterIP: None            # headless: stable DNS for the StatefulSet pod
+  selector:
+    app: jerney-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: jerney-db
+  namespace: jerney
+  annotations:
+    # The official postgres image owns its data directory as uid 70;
+    # the container is still non-root with no capabilities.
+    checkov.io/skip1: CKV_K8S_40=Postgres image requires its built-in uid 70
+  labels:
+    app: jerney-db
+    app.kubernetes.io/part-of: jerney
+spec:
+  serviceName: jerney-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jerney-db
+  template:
+    metadata:
+      labels:
+        app: jerney-db
+        app.kubernetes.io/part-of: jerney
+    spec:
+      serviceAccountName: jerney-db
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70          # postgres user in the alpine image
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef: {name: jerney-db-config, key: DB_NAME}
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef: {name: jerney-db-config, key: DB_USER}
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/db/DB_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: db-password
+              mountPath: /run/secrets/db
+              readOnly: true
+      volumes:
+        - name: db-password
+          secret:
+            secretName: jerney-db-credentials
+            items:
+              - key: DB_PASSWORD
+                path: DB_PASSWORD
+            defaultMode: 0440
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # storageClassName left unset: uses the cluster default
+        # (kind: "standard"; EKS Auto Mode: set in Phase 2).
+        resources:
+          requests:
+            storage: 5Gi

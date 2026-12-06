@@ -14,7 +14,7 @@ infrastructure as code, hardened containers, Kubernetes on AWS EKS, a security-f
 | --- | --- | --- |
 | 0 | Repository setup | Done |
 | 3 | Multi-stage, non-root Dockerfiles; Docker Compose | Done |
-| 4 | Kubernetes manifests, NetworkPolicies, pod security context | Planned |
+| 4 | Kubernetes manifests, NetworkPolicies, pod security context ([k8s/](k8s/README.md)) | Done |
 | 5 | GitHub Actions: ESLint, npm audit (SCA), build and push to GHCR, Trivy, Checkov, Hadolint, manifest tag bump | Planned |
 | 8 | SAST (Semgrep/CodeQL), DAST (OWASP ZAP), SBOM + Cosign signing, AI-assisted triage of scanner findings, LLM security tests | Planned |
 | 2 | Terraform: VPC, EKS Auto Mode, IAM, KMS secrets encryption | Planned |
