@@ -10,24 +10,63 @@ infrastructure as code, hardened containers, Kubernetes on AWS EKS, a security-f
 
 ## Roadmap
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 0 | Repository setup | Done |
-| 3 | Multi-stage, non-root Dockerfiles; Docker Compose | Done |
-| 4 | Kubernetes manifests, NetworkPolicies, pod security context | Planned |
-| 5 | GitHub Actions: ESLint, npm audit (SCA), build and push to GHCR, Trivy, Checkov, Hadolint, manifest tag bump | Planned |
-| 8 | SAST (Semgrep/CodeQL), DAST (OWASP ZAP), SBOM + Cosign signing, AI-assisted triage of scanner findings, LLM security tests | Planned |
-| 2 | Terraform: VPC, EKS Auto Mode, IAM, KMS secrets encryption | Planned |
-| 6 | Argo CD GitOps delivery to EKS | Planned |
-| 7 | Teardown runbook and architecture write-up | Planned |
+Twelve phases, each landing as one reviewed pull request.
 
-Phase 1 (manual EC2 deployment) is documented by the upstream project in `deploy/`.
+| Phase | Goal | Status |
+| --- | --- | --- |
+| 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
+| 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Containers done; metrics next |
+| 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates | Planned |
+| 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM | Planned |
+| 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing | Planned |
+| 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests in review |
+| 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | Planned |
+| 7 | Observability: kube-prometheus-stack, Grafana dashboards, Fluent Bit to CloudWatch with Pod Identity | Planned |
+| 8 | AIOps agent: a Bedrock agent that diagnoses failures from logs, metrics and cluster health | Planned |
+| 9 | AI security: AI-assisted triage of scanner findings, and promptfoo tests that attack the AI itself | Planned |
+| 10 | Break and fix: six incidents, each with detection, root cause and fix | Planned |
+| 11 | Teardown and write-up: AWS bill back to $0, architecture and lessons learned | Planned |
+
+No AWS keys are stored anywhere: CI and Terraform reach AWS through OIDC. Nothing is exposed on a public
+load balancer; services are reached with `kubectl port-forward`. The upstream manual EC2 deployment script
+is kept in `deploy/` for reference.
 
 ## Architecture
 
 ```
 Browser ──▶ Frontend (React, Nginx :80) ──▶ Backend (Express :5000) ──▶ PostgreSQL :5432
 ```
+
+## Prerequisites
+
+Local tooling used across the phases. Versions are the minimums this project is tested with.
+
+| Tool | Minimum | Used for |
+| --- | --- | --- |
+| Git | any recent | Source control |
+| Docker (Docker Desktop or OrbStack) | 24+ | Building and running the containers |
+| Node.js / npm | 20+ | Frontend and backend builds, ESLint, `npm audit` |
+| AWS CLI | v2 | EKS access and Terraform authentication |
+| Terraform | 1.5+ (tfenv recommended) | Infrastructure as code (Phase 2) |
+| kubectl, Helm | current | Kubernetes deployment (Phases 4 and 6) |
+| kind | current | Local Kubernetes cluster for testing manifests |
+| Python | 3.10+ | pre-commit and Python-based scanners |
+| pre-commit | 3+ | Running the security hooks before each commit |
+| Gitleaks | 8+ | Secret scanning |
+| Trivy | current | Image and dependency vulnerability scanning |
+| Hadolint | current | Dockerfile linting |
+| Checkov | 3+ | IaC and Kubernetes misconfiguration scanning |
+| Semgrep | current | Static analysis (SAST) |
+| GitHub CLI (`gh`) | current | Pull requests and Actions from the terminal |
+
+On macOS everything installs with Homebrew:
+
+```bash
+brew install git node awscli tfenv kubectl helm kind pre-commit gitleaks trivy hadolint checkov semgrep gh
+```
+
+Make sure `aws --version` reports `aws-cli/2.x`: an older v1 from another Python install (for example Anaconda)
+earlier on your `PATH` will shadow it.
 
 ## Run locally with Docker Compose
 
@@ -37,12 +76,27 @@ docker compose up --build
 # open http://localhost:8080
 ```
 
+## Local guardrails
+
+A pre-commit hook runs [Gitleaks](https://github.com/gitleaks/gitleaks) and basic hygiene checks before every
+commit, so a secret is blocked before it ever reaches Git history.
+
+```bash
+pip install pre-commit        # or: brew install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+Gitleaks uses its default rules plus the documented exceptions in [.gitleaks.toml](.gitleaks.toml).
+[CLAUDE.md](CLAUDE.md) holds the safe-mode rules for AI-assisted work in this repo: plan before apply,
+ask before creating or exposing AWS resources, no stored cloud keys, and never weakening a security gate.
+
 ## Container hardening
 
 | Control | Where |
 | --- | --- |
 | Multi-stage builds; only production dependencies in the backend image | `backend/Dockerfile`, `frontend/Dockerfile` |
-| Pinned base image versions (Node 24 LTS, nginx-unprivileged, Postgres 16) | Dockerfiles, `docker-compose.yml` |
+| Base images pinned to version tag and `sha256` digest (Node 24 LTS, nginx-unprivileged, Postgres 16) | Dockerfiles, `docker-compose.yml` |
 | Non-root users by numeric UID (backend 1000, frontend 101, Postgres 70) | Dockerfiles, `docker-compose.yml` |
 | Read-only root filesystem, all Linux capabilities dropped, `no-new-privileges` | `docker-compose.yml` |
 | Database on an internal network the frontend cannot reach | `docker-compose.yml` |
@@ -52,7 +106,7 @@ docker compose up --build
 
 ## Known security findings to fix in later phases
 
-- `deploy/setup.sh` hardcodes a database password (secret scanning will flag it; it moves to a secret store).
+- `deploy/setup.sh` hardcodes a database password. Gitleaks default rules do not catch this SQL `PASSWORD '...'` form, so it is a reminder that secret scanning is a safety net, not a proof. It moves to a secret store in a later phase.
 
 ## How this repo is built
 
