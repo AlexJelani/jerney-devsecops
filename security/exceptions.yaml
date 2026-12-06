@@ -1,0 +1,16 @@
+# Accepted security risks. The Shift-left CI workflow reads this file:
+#   - every entry needs id, tool, owner, reason, expires (YYYY-MM-DD);
+#   - an expired entry fails the build, so each risk is reviewed again;
+#   - Checkov entries are the only checks that pipeline skips.
+# Remove an entry as soon as its cause is fixed.
+
+exceptions:
+  - id: CKV_K8S_43
+    tool: checkov
+    title: Image should use digest
+    scope: k8s/backend.yaml, k8s/frontend.yaml (app images only; Postgres is digest-pinned)
+    reason: >-
+      The app images are placeholders (ghcr.io/alexjelani/jerney-*:dev) until roadmap Phase 4
+      pushes signed images to ECR and pins them in the manifests by digest.
+    owner: "@AlexJelani"
+    expires: "2027-01-31"
