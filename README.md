@@ -10,18 +10,26 @@ infrastructure as code, hardened containers, Kubernetes on AWS EKS, a security-f
 
 ## Roadmap
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 0 | Repository setup | Done |
-| 3 | Multi-stage, non-root Dockerfiles; Docker Compose | Done |
-| 4 | Kubernetes manifests, NetworkPolicies, pod security context | Planned |
-| 5 | GitHub Actions: ESLint, npm audit (SCA), build and push to GHCR, Trivy, Checkov, Hadolint, manifest tag bump | Planned |
-| 8 | SAST (Semgrep/CodeQL), DAST (OWASP ZAP), SBOM + Cosign signing, AI-assisted triage of scanner findings, LLM security tests | Planned |
-| 2 | Terraform: VPC, EKS Auto Mode, IAM, KMS secrets encryption | Planned |
-| 6 | Argo CD GitOps delivery to EKS | Planned |
-| 7 | Teardown runbook and architecture write-up | Planned |
+Twelve phases, each landing as one reviewed pull request.
 
-Phase 1 (manual EC2 deployment) is documented by the upstream project in `deploy/`.
+| Phase | Goal | Status |
+| --- | --- | --- |
+| 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
+| 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Containers done; metrics next |
+| 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates | Planned |
+| 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM | Planned |
+| 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing | Planned |
+| 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests in review |
+| 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | Planned |
+| 7 | Observability: kube-prometheus-stack, Grafana dashboards, Fluent Bit to CloudWatch with Pod Identity | Planned |
+| 8 | AIOps agent: a Bedrock agent that diagnoses failures from logs, metrics and cluster health | Planned |
+| 9 | AI security: AI-assisted triage of scanner findings, and promptfoo tests that attack the AI itself | Planned |
+| 10 | Break and fix: six incidents, each with detection, root cause and fix | Planned |
+| 11 | Teardown and write-up: AWS bill back to $0, architecture and lessons learned | Planned |
+
+No AWS keys are stored anywhere: CI and Terraform reach AWS through OIDC. Nothing is exposed on a public
+load balancer; services are reached with `kubectl port-forward`. The upstream manual EC2 deployment script
+is kept in `deploy/` for reference.
 
 ## Architecture
 
