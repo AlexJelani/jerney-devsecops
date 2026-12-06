@@ -37,6 +37,21 @@ docker compose up --build
 # open http://localhost:8080
 ```
 
+## Local guardrails
+
+A pre-commit hook runs [Gitleaks](https://github.com/gitleaks/gitleaks) and basic hygiene checks before every
+commit, so a secret is blocked before it ever reaches Git history.
+
+```bash
+pip install pre-commit        # or: brew install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+Gitleaks uses its default rules plus the documented exceptions in [.gitleaks.toml](.gitleaks.toml).
+[CLAUDE.md](CLAUDE.md) holds the safe-mode rules for AI-assisted work in this repo: plan before apply,
+ask before creating or exposing AWS resources, no stored cloud keys, and never weakening a security gate.
+
 ## Container hardening
 
 | Control | Where |
@@ -52,7 +67,7 @@ docker compose up --build
 
 ## Known security findings to fix in later phases
 
-- `deploy/setup.sh` hardcodes a database password (secret scanning will flag it; it moves to a secret store).
+- `deploy/setup.sh` hardcodes a database password. Gitleaks default rules do not catch this SQL `PASSWORD '...'` form, so it is a reminder that secret scanning is a safety net, not a proof. It moves to a secret store in a later phase.
 
 ## How this repo is built
 

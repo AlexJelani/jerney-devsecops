@@ -1,0 +1,7 @@
+# Gitleaks configuration: the default rule set, plus any documented exceptions.
+# To accept a finding, add an [[allowlists]] entry with a description that says why,
+# scoped as narrowly as possible (path AND regex), and remove it once the cause is fixed.
+title = "jerney-devsecops gitleaks config"
+
+[extend]
+useDefault = true
