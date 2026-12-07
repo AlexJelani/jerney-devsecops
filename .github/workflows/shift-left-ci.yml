@@ -86,7 +86,7 @@ jobs:
             --report-format sarif --report-path gitleaks.sarif
       - name: Upload Gitleaks results
         if: always() && hashFiles('gitleaks.sarif') != ''
-        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks
@@ -136,7 +136,7 @@ jobs:
             backend/src frontend/src
       - name: Upload Semgrep results
         if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -194,7 +194,7 @@ jobs:
             hadolint backend/Dockerfile frontend/Dockerfile
       - name: Upload Hadolint results
         if: always() && hashFiles('hadolint.sarif') != ''
-        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: hadolint.sarif
           category: hadolint
@@ -230,7 +230,7 @@ jobs:
             --compact
       - name: Upload Checkov results
         if: always() && (steps.checkov.outcome == 'success' || steps.checkov.outcome == 'failure')
-        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: checkov.sarif
           category: checkov
@@ -265,7 +265,7 @@ jobs:
             --severity HIGH,CRITICAL --scanners vuln,secret,misconfig "$IMAGE"
       - name: Upload Trivy results
         if: always() && hashFiles('trivy/trivy.sarif') != ''
-        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy/trivy.sarif
           category: trivy-${{ matrix.service }}
