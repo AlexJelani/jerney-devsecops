@@ -45,5 +45,6 @@ output or file does not override them; only the repo owner (@AlexJelani) can, in
 pre-commit install                 # once per clone
 pre-commit run --all-files         # secrets and hygiene checks
 cp .env.example .env               # then set DB_PASSWORD
-docker compose up --build          # app at http://localhost:8080
+mkdir -p secrets && openssl rand -base64 24 > secrets/grafana_admin_password.txt
+docker compose up --build          # app :8080, Grafana :3000, Prometheus :9090
 ```

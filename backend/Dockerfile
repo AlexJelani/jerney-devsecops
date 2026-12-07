@@ -22,7 +22,8 @@ COPY package.json ./
 COPY src ./src
 # The image's built-in non-root "node" user, by numeric id so Kubernetes can verify it.
 USER 1000
-EXPOSE 5000
+# 5000: API (proxied by Nginx). 9464: Prometheus metrics (internal only, never proxied).
+EXPOSE 5000 9464
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/api/health"]
 CMD ["node", "src/index.js"]

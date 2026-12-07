@@ -1,0 +1,14 @@
+# Prometheus for the local Compose stack. It scrapes the backend over the internal
+# "monitoring" network; the metrics port is never published to the host.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: jerney-backend
+    static_configs:
+      - targets: ["jerney-backend:9464"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
