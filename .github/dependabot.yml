@@ -1,4 +1,11 @@
 # Keeps dependencies current. Every update arrives as a PR and must pass the Shift-left CI gates.
+#
+# Routine upkeep is quiet: minor and patch updates are grouped into one PR per ecosystem each
+# Monday. Major version bumps can change behaviour, so they are left out of these version
+# updates and taken on purpose, one at a time (see "Taking a major version" below).
+#
+# This does NOT hold back security fixes. Dependabot security updates are a separate feature,
+# driven by advisories, and they ignore the rules in this file.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,6 +15,9 @@ updates:
     groups:
       backend-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -16,14 +26,30 @@ updates:
     groups:
       frontend-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    groups:
+      base-images-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    groups:
+      compose-minor-and-patch:
+        update-types: [minor, patch]
+    # Postgres majors need a data migration, so they are never automatic.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
@@ -36,3 +62,17 @@ updates:
   - package-ecosystem: npm
     directory: /.github/tools/snyk
     schedule: {interval: weekly, day: monday, time: "09:00", timezone: Asia/Tokyo}
+    groups:
+      ci-tools-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+# Taking a major version on purpose
+#
+#   1. Decide which dependency to move, and read its upgrade notes.
+#   2. Branch, bump it, run the gates, fix what breaks, open a PR that says what changed.
+#   3. For Postgres, migrate the data (pg_dump and restore, or pg_upgrade) in the same PR.
+#
+# GitHub Actions are kept on commit SHAs and grouped, so they are updated as one PR either way.
