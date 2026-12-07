@@ -1,4 +1,4 @@
-const express = require('express');
+const http = require('node:http');
 const client = require('prom-client');
 
 // Prometheus metrics for the Jerney API.
@@ -43,7 +43,7 @@ function metricsMiddleware(req, res, next) {
 
 // Database connection pool usage, read from the pg Pool when Prometheus scrapes.
 function registerPoolMetrics(pool) {
-  new client.Gauge({
+  return new client.Gauge({
     name: 'jerney_db_pool_connections',
     help: 'PostgreSQL pool connections by state',
     labelNames: ['state'],
@@ -56,21 +56,24 @@ function registerPoolMetrics(pool) {
   });
 }
 
+// A bare node:http server: it answers GET /metrics and nothing else, sends no framework
+// headers (such as X-Powered-By) and pulls in no middleware.
 function startMetricsServer(port) {
-  const app = express();
-  app.disable('x-powered-by');
-
-  app.get('/metrics', async (req, res) => {
+  const server = http.createServer(async (req, res) => {
+    if (req.method !== 'GET' || req.url !== '/metrics') {
+      res.writeHead(404).end();
+      return;
+    }
     try {
-      res.set('Content-Type', register.contentType);
-      res.end(await register.metrics());
+      const body = await register.metrics();
+      res.writeHead(200, { 'Content-Type': register.contentType }).end(body);
     } catch (err) {
       console.error('Failed to collect metrics:', err);
-      res.status(500).end();
+      res.writeHead(500).end();
     }
   });
 
-  return app.listen(port, '0.0.0.0', () => {
+  return server.listen(port, '0.0.0.0', () => {
     console.log(`📈 Metrics on port ${port} at /metrics`);
   });
 }
