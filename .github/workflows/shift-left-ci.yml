@@ -1,0 +1,271 @@
+name: Shift-left CI
+
+# Security gates on every pull request and every push to main. Each job fails the build
+# on findings at or above its threshold. Results are uploaded as SARIF to the repository's
+# Security > Code scanning tab.
+#
+#   Secrets      Gitleaks (full git history)
+#   Code         ESLint, Semgrep (SAST)
+#   Dependencies npm audit, Snyk (SCA)          Dependabot keeps them current (.github/dependabot.yml)
+#   Containers   Hadolint (Dockerfiles), Trivy (built images: vulnerabilities, secrets, misconfig)
+#   IaC          Checkov (Kubernetes manifests, Dockerfiles, GitHub Actions workflows)
+#
+# Accepted risks live in security/exceptions.yaml, each with an owner, reason and expiry date.
+# An expired exception fails the build.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shift-left-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "24"
+  # Scanners run from official images pinned by digest, so what runs is exactly what was reviewed.
+  # Snyk is pinned with an integrity hash in .github/tools/snyk/package-lock.json.
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+  CHECKOV_IMAGE: bridgecrew/checkov:3.4.14@sha256:3f1d4443b31f76a125764803a786f1370a0fe84627d531e8890b7b5d35f73511
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  exceptions:
+    name: Accepted risks (expiry check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checkov-skips: ${{ steps.read.outputs.checkov_skips }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate security/exceptions.yaml
+        id: read
+        run: |
+          today="$(date -u +%F)"
+          yq -r '.exceptions[] | [.id, .tool, .owner, .expires, .reason] | @tsv' security/exceptions.yaml |
+          while IFS=$'\t' read -r id tool owner expires reason; do
+            for v in "$id" "$tool" "$owner" "$expires" "$reason"; do
+              [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::exception $id is missing a field"; exit 1; }
+            done
+            if [[ "$expires" < "$today" ]]; then
+              echo "::error::exception $id ($tool) expired on $expires; fix it or renew it with a reason"
+              exit 1
+            fi
+            echo "$id ($tool) accepted by $owner until $expires: $reason"
+          done
+          skips="$(yq -r '[.exceptions[] | select(.tool == "checkov") | .id] | join(",")' security/exceptions.yaml)"
+          echo "checkov_skips=${skips}" >> "$GITHUB_OUTPUT"
+
+  secrets:
+    name: Secrets (Gitleaks, full history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git . --config .gitleaks.toml --redact --no-banner \
+            --report-format sarif --report-path gitleaks.sarif
+      - name: Upload Gitleaks results
+        if: always() && hashFiles('gitleaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  lint:
+    name: Lint (ESLint, ${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+      - name: Install dependencies
+        working-directory: ${{ matrix.service }}
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: ESLint
+        working-directory: ${{ matrix.service }}
+        run: npm run lint
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Semgrep
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e HOME=/tmp "$SEMGREP_IMAGE" \
+            semgrep scan --metrics=off --error \
+            --config p/javascript --config p/react --config p/nodejsscan \
+            --config p/expressjs --config p/secrets \
+            --sarif --sarif-output=semgrep.sarif --text \
+            backend/src frontend/src
+      - name: Upload Semgrep results
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  sca:
+    name: SCA (npm audit + Snyk, ${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: npm audit (fail on high or critical)
+        working-directory: ${{ matrix.service }}
+        run: |
+          npm audit --json > npm-audit.json || true
+          jq '.metadata.vulnerabilities' npm-audit.json
+          npm audit --audit-level=high
+      - name: Snyk (fail on high or critical)
+        if: env.SNYK_TOKEN != ''
+        working-directory: ${{ matrix.service }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix ../.github/tools/snyk --ignore-scripts --no-audit --no-fund
+          ../.github/tools/snyk/node_modules/.bin/snyk test --severity-threshold=high
+      - name: Snyk not configured
+        if: env.SNYK_TOKEN == ''
+        run: echo "::warning::SNYK_TOKEN secret is not set, so the Snyk step did not run. npm audit still gates this job."
+
+  dockerfile-lint:
+    name: Dockerfile lint (Hadolint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Hadolint
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$HADOLINT_IMAGE" \
+            hadolint --format sarif backend/Dockerfile frontend/Dockerfile > hadolint.sarif || true
+          docker run --rm -v "$PWD:/src:ro" -w /src "$HADOLINT_IMAGE" \
+            hadolint backend/Dockerfile frontend/Dockerfile
+      - name: Upload Hadolint results
+        if: always() && hashFiles('hadolint.sarif') != ''
+        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          sarif_file: hadolint.sarif
+          category: hadolint
+
+  iac:
+    name: IaC (Checkov)
+    needs: exceptions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      CHECKOV_SKIPS: ${{ needs.exceptions.outputs.checkov-skips }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkov
+        id: checkov
+        # Only checks listed in security/exceptions.yaml (validated and unexpired) are skipped.
+        run: |
+          skip_args=()
+          if [ -n "$CHECKOV_SKIPS" ]; then
+            skip_args=(--skip-check "$CHECKOV_SKIPS")
+            echo "Skipping accepted risks: $CHECKOV_SKIPS"
+          fi
+          docker run --rm -v "$PWD:/src" -w /src "$CHECKOV_IMAGE" \
+            --directory . \
+            --framework kubernetes github_actions dockerfile \
+            "${skip_args[@]}" \
+            --output cli --output sarif --output-file-path console,checkov.sarif \
+            --compact
+      - name: Upload Checkov results
+        if: always() && (steps.checkov.outcome == 'success' || steps.checkov.outcome == 'failure')
+        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+  image-scan:
+    name: Image scan (Trivy, ${{ matrix.service }})
+    needs: [dockerfile-lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    env:
+      IMAGE: jerney-${{ matrix.service }}:ci-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t "$IMAGE" "${{ matrix.service }}"
+      - name: Trivy (fail on fixable high or critical)
+        run: |
+          mkdir -p trivy
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/trivy:/out" \
+            "$TRIVY_IMAGE" image --quiet --format sarif --output /out/trivy.sarif "$IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "$TRIVY_IMAGE" image --quiet --exit-code 1 --ignore-unfixed \
+            --severity HIGH,CRITICAL --scanners vuln,secret,misconfig "$IMAGE"
+      - name: Upload Trivy results
+        if: always() && hashFiles('trivy/trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          sarif_file: trivy/trivy.sarif
+          category: trivy-${{ matrix.service }}
