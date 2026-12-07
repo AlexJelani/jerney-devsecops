@@ -29,3 +29,6 @@ kubeconfig*
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+
+# Compose file secrets (Grafana admin password)
+secrets/

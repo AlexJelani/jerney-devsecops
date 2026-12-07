@@ -42,10 +42,11 @@ services:
       PORT: 5000
       DB_HOST: jerney-db
       DB_PORT: 5432
+      METRICS_PORT: 9464                # /metrics, scraped by Prometheus; never published
     depends_on:
       jerney-db:
         condition: service_healthy
-    networks: [backend, frontend]
+    networks: [backend, frontend, monitoring]
     mem_limit: 256m
 
   jerney-frontend:
@@ -62,10 +63,83 @@ services:
     networks: [frontend]
     mem_limit: 128m
 
+  # ---- Monitoring: Prometheus scrapes the backend, Grafana shows the dashboard ----
+
+  prometheus:
+    image: prom/prometheus:v3.16.0-distroless@sha256:e8b8fb0e336fe0affce6f9ea347b11d24975465fd3ba8119420186679c3efd5f
+    <<: *hardening
+    user: "65532:65532"                 # the distroless image's nonroot user
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "promtool", "check", "healthy", "--url=http://127.0.0.1:9090"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "127.0.0.1:9090:9090"           # bound to localhost only
+    depends_on:
+      jerney-backend:
+        condition: service_healthy
+    networks: [monitoring, monitoring-ui]
+    mem_limit: 512m
+
+  grafana:
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    <<: *hardening
+    user: "472:0"                       # the image's grafana user
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
+      GF_SECURITY_X_XSS_PROTECTION: "false"   # deprecated header; the CSP replaces it
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/jerney-backend.json
+    secrets: [grafana_admin_password]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    ports:
+      - "127.0.0.1:3000:3000"           # bound to localhost only
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks: [monitoring, monitoring-ui]
+    mem_limit: 256m
+
 networks:
   frontend: {}
   backend:
     internal: true                      # DB and backend get no outbound internet
+  monitoring:
+    internal: true                      # scrape traffic only: backend, Prometheus, Grafana
+  monitoring-ui: {}                     # publishes the Prometheus and Grafana UIs on localhost
+
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password.txt   # git-ignored; see README
 
 volumes:
   db-data: {}
+  prometheus-data: {}
+  grafana-data: {}

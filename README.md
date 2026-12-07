@@ -15,7 +15,7 @@ Twelve phases, each landing as one reviewed pull request.
 | Phase | Goal | Status |
 | --- | --- | --- |
 | 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
-| 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Containers done; metrics next |
+| 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Done |
 | 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates ([workflow](.github/workflows/shift-left-ci.yml)) | Done |
 | 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM | Planned |
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing | Planned |
@@ -34,7 +34,10 @@ is kept in `deploy/` for reference.
 ## Architecture
 
 ```
-Browser ──▶ Frontend (React, Nginx :80) ──▶ Backend (Express :5000) ──▶ PostgreSQL :5432
+Browser ──▶ Frontend (React, Nginx :8080) ──▶ Backend (Express :5000) ──▶ PostgreSQL :5432
+                                                 │ :9464 /metrics
+                                                 ▼
+                                            Prometheus :9090 ──▶ Grafana :3000
 ```
 
 ## Prerequisites
@@ -72,9 +75,41 @@ earlier on your `PATH` will shadow it.
 
 ```bash
 cp .env.example .env        # then set DB_PASSWORD to a long random value
+mkdir -p secrets && openssl rand -base64 24 > secrets/grafana_admin_password.txt
 docker compose up --build
-# open http://localhost:8080
+# app:        http://localhost:8080
+# Grafana:    http://localhost:3000  (user admin, password in secrets/grafana_admin_password.txt)
+# Prometheus: http://localhost:9090
 ```
+
+`.env` and `secrets/` are git-ignored. The Grafana password is a Compose file secret, so it never enters
+an environment variable and the app containers never see it.
+
+## Metrics and dashboards
+
+The backend exposes Prometheus metrics with [prom-client](https://github.com/siimon/prom-client) on a separate
+port (`9464`, path `/metrics`). Prometheus scrapes it every 15 seconds and Grafana loads the **Jerney backend**
+dashboard from Git (`monitoring/grafana/dashboards/`), so dashboards are reviewed like code.
+
+| Metric | What it shows |
+| --- | --- |
+| `http_request_duration_seconds` (histogram) | Request rate, latency percentiles and errors by `method`, `route` and `status_code` |
+| `jerney_db_pool_connections{state}` | PostgreSQL pool connections: total, idle, waiting |
+| `process_*`, `nodejs_*` | CPU, memory, heap, event loop lag, garbage collection |
+
+Security choices:
+
+- Routes are labelled by pattern (`/api/posts/:id`), never by raw URL, so ids and scanner probes cannot
+  create unbounded time series. Unknown paths are counted as `unmatched`.
+- `/metrics` is not on the API port, so Nginx (which proxies only `/api/`) never exposes it, and its port is
+  not published to the host. Docker networks cannot filter by port, so containers that share a network with
+  the backend can still reach it; in Kubernetes a NetworkPolicy will allow it from Prometheus only.
+- The scrape network (`monitoring`) is internal: no outbound internet. Prometheus and Grafana are published on
+  `127.0.0.1` only.
+- Prometheus uses the distroless image (no shell); both run as non-root with read-only root filesystems, all
+  capabilities dropped and `no-new-privileges`. Images are pinned by tag and digest.
+- Grafana: no anonymous access, no sign-up, no default `admin/admin`, Content-Security-Policy on, update checks
+  and telemetry off, and provisioned dashboards cannot be edited from the UI.
 
 ## Local guardrails
 
@@ -102,7 +137,7 @@ ask before creating or exposing AWS resources, no stored cloud keys, and never w
 | Database on an internal network the frontend cannot reach | `docker-compose.yml` |
 | App files owned by root, so the runtime user cannot modify code | `backend/Dockerfile` |
 | Security headers including a Content-Security-Policy; `server_tokens off` | `frontend/nginx.conf` |
-| Health checks on every service; frontend port bound to localhost only | Dockerfiles, `docker-compose.yml` |
+| Health checks on every service; frontend, Prometheus and Grafana ports bound to localhost only | Dockerfiles, `docker-compose.yml` |
 
 ## Known security findings to fix in later phases
 
