@@ -14,3 +14,46 @@ exceptions:
       pushes signed images to ECR and pins them in the manifests by digest.
     owner: "@AlexJelani"
     expires: "2027-01-31"
+
+  - id: CKV_TF_1
+    tool: checkov
+    title: Ensure Terraform module sources use a commit hash
+    scope: terraform/cluster/vpc.tf, terraform/cluster/eks.tf (terraform-aws-modules/* registry sources)
+    reason: >-
+      These are Terraform Registry modules (terraform-aws-modules/vpc/aws,
+      terraform-aws-modules/eks/aws), not modules fetched from a git URL, so there is no
+      commit to pin. They are version-constrained (~>) and the exact resolved version is
+      pinned by terraform/*/.terraform.lock.hcl after `terraform init`, the registry's
+      equivalent of a commit hash.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_111
+    tool: checkov
+    title: Ensure IAM policies does not allow write access without constraints
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    reason: >-
+      These are KMS key policies (resource-based), not IAM policies: "resources = [\"*\"]"
+      means "this key", the standard shape of the AWS-recommended default KMS key policy
+      (root gets kms:*, the one or two services that use the key get Encrypt/Decrypt/etc.).
+      Checkov's IAM write-access heuristic reads it as if it were an identity-based policy.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_356
+    tool: checkov
+    title: Ensure no IAM policies documents allow "*" as a statement's resource for restrictable actions
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    reason: >-
+      Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_109
+    tool: checkov
+    title: Ensure IAM policies does not allow permissions management / resource exposure without constraints
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    reason: >-
+      Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"

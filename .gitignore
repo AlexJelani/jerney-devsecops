@@ -7,8 +7,9 @@ dist/
 terraform/.terraform/
 terraform/*.tfstate
 terraform/*.tfstate.backup
-terraform/.terraform.lock.hcl
 terraform/crash.log
+# terraform/**/.terraform.lock.hcl is tracked on purpose: it pins the exact
+# resolved provider/module versions, the same role a package-manager lockfile plays.
 
 # Docker
 *.tar
