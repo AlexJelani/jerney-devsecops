@@ -54,8 +54,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          # The CI pipeline (Phase 5) rewrites this tag to the commit SHA of each build.
-          image: ghcr.io/alexjelani/jerney-backend:dev
+          # The supply-chain workflow (Phase 4) rewrites this to <ecr-registry>/jerney/backend:<sha>
+          # on every push to main; this placeholder is never actually deployed.
+          image: ecr-placeholder/jerney/backend:dev
           imagePullPolicy: Always
           ports:
             - name: http
