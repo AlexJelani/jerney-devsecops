@@ -44,15 +44,31 @@ run stops for a human to read the plan before anything is created, changed or de
    kubectl get nodes
    ```
 
-## Open question: kubectl access
+## kubectl access: the SSM tunnel host
 
-The cluster's API endpoint is **private only** (no public EKS endpoint — CLAUDE.md safe mode).
-That keeps it off the internet, but it also means `kubectl` from your laptop needs a path into the
-VPC: a small bastion host reachable through AWS Systems Manager Session Manager (no SSH key, no
-public IP, no inbound security group rule) is the usual fit, and is cheap enough to add to the
-`cluster` workspace later. Until that exists, `kubectl` only works from inside AWS (e.g. CloudShell)
-or from HCP Terraform's own run environment. Decide this with Claude before the first real
-`kubectl get nodes` check.
+The cluster's API endpoint is **private only** (no public EKS endpoint — CLAUDE.md safe mode), so
+`terraform/cluster` also creates a tiny SSM "tunnel host" (`t4g.nano`, no SSH key, no public IP, no
+inbound security group rule, about $0.004/hour, destroyed with the rest of the cluster) that
+`kubectl` reaches through on your laptop:
+
+1. Install the Session Manager plugin once: `brew install --cask session-manager-plugin`.
+2. Read the exact command for this run from the `kubectl_tunnel_command` output (`terraform output
+   kubectl_tunnel_command` in `terraform/cluster`, or from the HCP Terraform run), and start it in
+   its own terminal tab — it holds the tunnel open:
+   ```bash
+   aws ssm start-session --profile dev --target <bastion-instance-id> \
+     --document-name AWS-StartPortForwardingSessionToRemoteHost \
+     --parameters '{"host":["<cluster-endpoint-host>"],"portNumber":["443"],"localPortNumber":["8443"]}'
+   ```
+3. Point `kubectl` at the tunnel instead of the real (unreachable from your laptop) endpoint:
+   ```bash
+   aws eks update-kubeconfig --name jerney-dev --region us-east-1 --profile dev
+   kubectl config set-cluster "$(kubectl config current-context)" \
+     --server=https://127.0.0.1:8443 --tls-server-name=<cluster-endpoint-host>
+   kubectl get nodes
+   ```
+   `--tls-server-name` keeps TLS verification against the cluster's real certificate even though
+   you're connecting to `127.0.0.1`.
 
 ## Teardown
 
