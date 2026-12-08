@@ -65,6 +65,9 @@ jobs:
           tags: ${{ steps.ecr.outputs.registry }}/jerney/${{ matrix.service }}:${{ github.sha }}
 
       - name: Generate SBOM (CycloneDX)
+        env:
+          IMAGE_REF: ${{ steps.ecr.outputs.registry }}/jerney/${{ matrix.service }}@${{ steps.build.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
         run: |
           mkdir -p sbom
           docker run --rm \
@@ -72,8 +75,8 @@ jobs:
             -e "DOCKER_CONFIG=/tmp/.docker" \
             -v "$PWD/sbom:/out" \
             "$SYFT_IMAGE" \
-            "registry:${{ steps.ecr.outputs.registry }}/jerney/${{ matrix.service }}@${{ steps.build.outputs.digest }}" \
-            -o "cyclonedx-json=/out/${{ matrix.service }}.cdx.json"
+            "registry:${IMAGE_REF}" \
+            -o "cyclonedx-json=/out/${SERVICE}.cdx.json"
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
@@ -81,9 +84,10 @@ jobs:
       - name: Sign image and attest SBOM (keyless)
         env:
           IMAGE_REF: ${{ steps.ecr.outputs.registry }}/jerney/${{ matrix.service }}@${{ steps.build.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
         run: |
           cosign sign --yes "$IMAGE_REF"
-          cosign attest --yes --type cyclonedx --predicate "sbom/${{ matrix.service }}.cdx.json" "$IMAGE_REF"
+          cosign attest --yes --type cyclonedx --predicate "sbom/${SERVICE}.cdx.json" "$IMAGE_REF"
 
       - name: Upload SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa9 # v4.6.2
@@ -108,8 +112,8 @@ jobs:
         env:
           REGISTRY: ${{ needs.build-sign-push.outputs.registry }}
         run: |
-          sed -i "s#image: .*#image: ${REGISTRY}/jerney/backend:${{ github.sha }}#" k8s/backend.yaml
-          sed -i "s#image: .*#image: ${REGISTRY}/jerney/frontend:${{ github.sha }}#" k8s/frontend.yaml
+          sed -i "s#image: .*#image: ${REGISTRY}/jerney/backend:${GITHUB_SHA}#" k8s/backend.yaml
+          sed -i "s#image: .*#image: ${REGISTRY}/jerney/frontend:${GITHUB_SHA}#" k8s/frontend.yaml
 
       - name: Commit and push
         run: |
@@ -120,5 +124,5 @@ jobs:
             exit 0
           fi
           git add k8s/backend.yaml k8s/frontend.yaml
-          git commit -m "Update image tags to ${{ github.sha }} [skip ci]"
+          git commit -m "Update image tags to ${GITHUB_SHA} [skip ci]"
           git push
