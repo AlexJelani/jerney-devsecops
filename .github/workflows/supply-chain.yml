@@ -126,4 +126,7 @@ jobs:
           fi
           git add k8s/kustomization.yaml
           git commit -m "Update image tags to ${GITHUB_SHA} [skip ci]"
-          git push
+          # main may have moved since this run started (another merge, or a re-run of an
+          # older run), so replay the tag commit on top of the latest main before pushing.
+          git pull --rebase origin main
+          git push origin HEAD:main
