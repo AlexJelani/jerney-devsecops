@@ -31,7 +31,7 @@ module "eks" {
   # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
   cluster_security_group_additional_rules = {
     bastion_https = {
-      description              = "SSM tunnel host -> EKS API"
+      description              = "SSM tunnel host to EKS API"
       protocol                 = "tcp"
       from_port                = 443
       to_port                  = 443
