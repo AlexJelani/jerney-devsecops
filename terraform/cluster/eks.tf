@@ -28,6 +28,10 @@ module "eks" {
     provider_key_arn = data.terraform_remote_state.foundation.outputs.eks_secrets_kms_key_arn
   }
 
+  # The module defaults to creating its own KMS key for cluster_encryption_config;
+  # skip that since we already pass foundation's key as provider_key_arn above.
+  create_kms_key = false
+
   # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
   cluster_security_group_additional_rules = {
     bastion_https = {
