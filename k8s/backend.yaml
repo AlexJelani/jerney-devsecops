@@ -55,8 +55,9 @@ spec:
       containers:
         - name: backend
           # The supply-chain workflow (Phase 4) rewrites this to <ecr-registry>/jerney/backend:<sha>
-          # on every push to main; this placeholder is never actually deployed.
-          image: ecr-placeholder/jerney/backend:dev
+          # on every push to main; the kind smoke test also builds and loads this exact tag,
+          # so it must match what that workflow builds.
+          image: ghcr.io/alexjelani/jerney-backend:dev
           imagePullPolicy: Always
           ports:
             - name: http
