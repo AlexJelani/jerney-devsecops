@@ -52,9 +52,11 @@ jobs:
             --from-literal=DB_PASSWORD="$(openssl rand -hex 24)"
 
       - name: Apply manifests
-        # Images were loaded locally, so use IfNotPresent instead of Always for this test only.
+        # Images were built and loaded locally as :dev, so pin the tag back to :dev (main's
+        # kustomization carries the last commit SHA) and use IfNotPresent, for this test only.
         run: |
           kubectl kustomize k8s \
+            | sed -E 's#(ghcr.io/alexjelani/jerney-(backend|frontend)):[^[:space:]]+#\1:dev#' \
             | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' \
             | kubectl apply -f -
 

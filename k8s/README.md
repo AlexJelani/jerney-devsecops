@@ -33,3 +33,13 @@ environment variable.
 The `Kubernetes smoke test (kind)` workflow deploys these manifests to a throwaway cluster on every
 pull request that touches them, runs an end-to-end request and checks that the frontend cannot reach
 the database.
+
+## Image tags and the registry
+
+`kustomization.yaml` carries the image tags. On every push to `main`, the supply-chain workflow
+pushes signed images to ECR and rewrites `newTag` to that commit's SHA. The ECR registry address is
+deliberately not committed (it contains the AWS account ID, and this repo is public). At deploy time
+Argo CD overrides the image names with a kustomize image override, for example
+`ghcr.io/alexjelani/jerney-backend=<account>.dkr.ecr.us-east-1.amazonaws.com/jerney/backend`, set on
+the Application from outside the repo (Phase 5). The kind smoke test pins the tags back to `:dev`
+because it builds and loads the images locally.
