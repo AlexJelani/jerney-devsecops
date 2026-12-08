@@ -23,6 +23,11 @@ module "eks" {
     node_pools = ["general-purpose"]
   }
 
+  # Secrets are encrypted with the foundation workspace's key (rotation on, managed
+  # there), so the module must not create a second, unused key of its own. Without
+  # this, every destroy/rebuild leaves an orphan key billed through its deletion window.
+  create_kms_key = false
+
   cluster_encryption_config = {
     resources        = ["secrets"]
     provider_key_arn = data.terraform_remote_state.foundation.outputs.eks_secrets_kms_key_arn
