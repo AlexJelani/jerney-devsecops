@@ -92,7 +92,7 @@ jobs:
           cosign attest --yes --type cyclonedx --predicate "sbom/${SERVICE}.cdx.json" "$IMAGE_REF"
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa9 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom-${{ matrix.service }}-${{ github.sha }}
           path: sbom/${{ matrix.service }}.cdx.json
