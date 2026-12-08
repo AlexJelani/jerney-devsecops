@@ -36,10 +36,6 @@ jobs:
       fail-fast: false
       matrix:
         service: [backend, frontend]
-    outputs:
-      # Identical on both matrix legs (same AWS account/region), so it's safe that
-      # GitHub Actions picks whichever leg's value finishes last.
-      registry: ${{ steps.ecr.outputs.registry }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,7 +44,7 @@ jobs:
       - name: Configure AWS credentials (OIDC, no stored keys)
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ vars.AWS_GITHUB_ACTIONS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_GITHUB_ACTIONS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Log in to ECR
@@ -110,21 +106,24 @@ jobs:
         with:
           persist-credentials: true
 
+      # Only the tag is committed. The ECR registry address (which contains the AWS
+      # account ID) stays out of this public repo; Argo CD sets it at deploy time
+      # with a kustomize image override (see k8s/README.md).
       - name: Set image tags to this commit's SHA
-        env:
-          REGISTRY: ${{ needs.build-sign-push.outputs.registry }}
         run: |
-          sed -i "s#image: .*#image: ${REGISTRY}/jerney/backend:${GITHUB_SHA}#" k8s/backend.yaml
-          sed -i "s#image: .*#image: ${REGISTRY}/jerney/frontend:${GITHUB_SHA}#" k8s/frontend.yaml
+          for svc in backend frontend; do
+            sed -i "/name: ghcr.io\/alexjelani\/jerney-${svc}$/{n;s/newTag: .*/newTag: ${GITHUB_SHA}/}" k8s/kustomization.yaml
+          done
+          grep -q "newTag: ${GITHUB_SHA}" k8s/kustomization.yaml
 
       - name: Commit and push
         run: |
           git config user.name "jerney-bot"
           git config user.email "jerney-bot@users.noreply.github.com"
-          if git diff --quiet -- k8s/backend.yaml k8s/frontend.yaml; then
+          if git diff --quiet -- k8s/kustomization.yaml; then
             echo "No image tag change; nothing to commit."
             exit 0
           fi
-          git add k8s/backend.yaml k8s/frontend.yaml
+          git add k8s/kustomization.yaml
           git commit -m "Update image tags to ${GITHUB_SHA} [skip ci]"
           git push
