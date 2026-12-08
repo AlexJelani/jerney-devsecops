@@ -28,10 +28,11 @@ data "aws_iam_policy_document" "github_actions_trust" {
 
     # main only: PR/branch builds run the scanners but never need AWS credentials
     # (no ECR push, no SSM read), so they don't need to assume this role.
+    # The repo issues immutable subjects (owner@id/repo@id), so match that exact form.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = ["${var.github_oidc_sub_prefix}:ref:refs/heads/main"]
     }
   }
 }
