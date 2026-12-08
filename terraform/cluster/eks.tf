@@ -32,6 +32,12 @@ module "eks" {
   # skip that since we already pass foundation's key as provider_key_arn above.
   create_kms_key = false
 
+  # No IRSA OIDC provider: EKS Auto Mode workloads get AWS access through EKS Pod
+  # Identity, which needs no IAM OIDC provider. Leaving IRSA on would also need
+  # iam:CreateOpenIDConnectProvider on the HCP Terraform role, a broad IAM grant
+  # this project doesn't otherwise need.
+  enable_irsa = false
+
   # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
   cluster_security_group_additional_rules = {
     bastion_https = {
