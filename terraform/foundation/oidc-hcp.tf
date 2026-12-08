@@ -13,6 +13,11 @@ data "aws_iam_openid_connect_provider" "hcp_terraform" {
   url = "https://app.terraform.io"
 }
 
+locals {
+  hcp_project_name = "Default Project"
+  hcp_workspaces   = ["jerney-foundation", "jerney-cluster"]
+}
+
 data "aws_iam_policy_document" "hcp_terraform_trust" {
   statement {
     effect  = "Allow"
@@ -29,12 +34,16 @@ data "aws_iam_policy_document" "hcp_terraform_trust" {
       values   = ["aws.workload.identity"]
     }
 
-    # Either workspace of this project (jerney-foundation, jerney-cluster), any project,
-    # any plan or apply phase.
+    # Exactly this project, in exactly these two workspaces, either run phase.
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "app.terraform.io:sub"
-      values   = ["organization:${var.hcp_organization}:project:*:workspace:${var.project}-*:run_phase:*"]
+      values = flatten([
+        for ws in local.hcp_workspaces : [
+          "organization:${var.hcp_organization}:project:${local.hcp_project_name}:workspace:${ws}:run_phase:plan",
+          "organization:${var.hcp_organization}:project:${local.hcp_project_name}:workspace:${ws}:run_phase:apply",
+        ]
+      ])
     }
   }
 }
@@ -45,10 +54,12 @@ resource "aws_iam_role" "hcp_terraform" {
 }
 
 # Scope note: PowerUserAccess covers the VPC/EKS/KMS/ECR/SSM resources this project
-# creates, but explicitly excludes most IAM actions. The statement below adds back only
-# the IAM actions needed to manage this project's own roles (name prefix "jerney-"), so
-# the runner can create the EKS cluster/node roles without a path to IAM access elsewhere
-# in the account.
+# creates, but explicitly excludes most IAM actions. The statements below add back only
+# what's needed to manage this project's own roles, inline/managed policies and
+# instance profiles (name prefix "jerney-"), with an explicit Deny that stops this role
+# from ever modifying itself — closing the self-escalation path a broad
+# "role/jerney-*" grant would otherwise open, since this role's own name
+# ("jerney-hcp-terraform") matches that same prefix.
 resource "aws_iam_role_policy_attachment" "hcp_terraform_power_user" {
   role       = aws_iam_role.hcp_terraform.name
   policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess"
@@ -63,6 +74,7 @@ data "aws_iam_policy_document" "hcp_terraform_iam_scoped" {
       "iam:DeleteRole",
       "iam:GetRole",
       "iam:UpdateRole",
+      "iam:UpdateAssumeRolePolicy",
       "iam:TagRole",
       "iam:UntagRole",
       "iam:PutRolePolicy",
@@ -75,10 +87,70 @@ data "aws_iam_policy_document" "hcp_terraform_iam_scoped" {
       "iam:ListAttachedRolePolicies",
       "iam:PassRole",
     ]
-    resources = [
-      "arn:aws:iam::*:role/${var.project}-*",
-      "arn:aws:iam::*:role/aws-service-role/*",
+    resources = ["arn:aws:iam::*:role/${var.project}-*"]
+  }
+
+  # Explicit Deny beats the Allow above for this one role: whatever "ManageProjectRoles"
+  # is later widened to, this role can never attach a policy to itself, change its own
+  # trust policy, or delete/recreate itself.
+  statement {
+    sid    = "DenySelfEscalation"
+    effect = "Deny"
+    actions = [
+      "iam:AttachRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:DeleteRole",
+      "iam:TagRole",
+      "iam:UntagRole",
     ]
+    resources = [aws_iam_role.hcp_terraform.arn]
+  }
+
+  # The EKS module manages its own customer-managed policies (cluster/node roles), not
+  # just AWS managed policy attachments.
+  statement {
+    sid    = "ManageProjectPolicies"
+    effect = "Allow"
+    actions = [
+      "iam:CreatePolicy",
+      "iam:DeletePolicy",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:ListPolicyVersions",
+      "iam:CreatePolicyVersion",
+      "iam:DeletePolicyVersion",
+      "iam:TagPolicy",
+      "iam:UntagPolicy",
+    ]
+    resources = ["arn:aws:iam::*:policy/${var.project}-*"]
+  }
+
+  # The SSM tunnel host's instance profile (terraform/cluster/bastion.tf).
+  statement {
+    sid    = "ManageProjectInstanceProfiles"
+    effect = "Allow"
+    actions = [
+      "iam:CreateInstanceProfile",
+      "iam:DeleteInstanceProfile",
+      "iam:GetInstanceProfile",
+      "iam:AddRoleToInstanceProfile",
+      "iam:RemoveRoleFromInstanceProfile",
+      "iam:TagInstanceProfile",
+    ]
+    resources = ["arn:aws:iam::*:instance-profile/${var.project}-*"]
+  }
+
+  # EKS Auto Mode and ECR each depend on an AWS service-linked role; this is the one
+  # IAM action whose resource is never under "jerney-*", so it gets its own narrow
+  # statement rather than widening ManageProjectRoles to aws-service-role/*.
+  statement {
+    sid       = "CreateServiceLinkedRoles"
+    effect    = "Allow"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:aws:iam::*:role/aws-service-role/*"]
   }
 
   statement {

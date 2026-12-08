@@ -26,12 +26,12 @@ data "aws_iam_policy_document" "github_actions_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Any branch, tag or PR of this repo; Phase 4's workflow narrows further
-    # (e.g. to main only) once it exists.
+    # main only: PR/branch builds run the scanners but never need AWS credentials
+    # (no ECR push, no SSM read), so they don't need to assume this role.
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
     }
   }
 }
