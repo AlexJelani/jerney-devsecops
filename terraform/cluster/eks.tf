@@ -28,6 +28,18 @@ module "eks" {
     provider_key_arn = data.terraform_remote_state.foundation.outputs.eks_secrets_kms_key_arn
   }
 
+  # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
+  cluster_security_group_additional_rules = {
+    bastion_https = {
+      description              = "SSM tunnel host -> EKS API"
+      protocol                 = "tcp"
+      from_port                = 443
+      to_port                  = 443
+      type                     = "ingress"
+      source_security_group_id = aws_security_group.bastion.id
+    }
+  }
+
   # Only Jay gets cluster-admin access; no one and nothing else.
   access_entries = {
     jay = {
