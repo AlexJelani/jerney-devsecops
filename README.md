@@ -17,8 +17,8 @@ Twelve phases, each landing as one reviewed pull request.
 | 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
 | 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Done |
 | 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates ([workflow](.github/workflows/shift-left-ci.yml)) | Done |
-| 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM ([terraform/](terraform/)) | In review |
-| 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing | Planned |
+| 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM ([terraform/](terraform/)) | Done |
+| 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing ([workflow](.github/workflows/supply-chain.yml)) | Done |
 | 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests merged; Argo CD next |
 | 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | Planned |
 | 7 | Observability: kube-prometheus-stack, Grafana dashboards, Fluent Bit to CloudWatch with Pod Identity | Planned |
@@ -50,7 +50,7 @@ Local tooling used across the phases. Versions are the minimums this project is 
 | Docker (Docker Desktop or OrbStack) | 24+ | Building and running the containers |
 | Node.js / npm | 20+ | Frontend and backend builds, ESLint, `npm audit` |
 | AWS CLI | v2 | EKS access and Terraform authentication |
-| Terraform | 1.5+ (tfenv recommended) | Infrastructure as code (Phase 2) |
+| Terraform | 1.5+ (tfenv recommended) | Infrastructure as code (Phase 3) |
 | kubectl, Helm | current | Kubernetes deployment (Phases 4 and 6) |
 | kind | current | Local Kubernetes cluster for testing manifests |
 | Python | 3.10+ | pre-commit and Python-based scanners |

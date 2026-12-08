@@ -54,7 +54,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          # The CI pipeline (Phase 5) rewrites this tag to the commit SHA of each build.
+          # The supply-chain workflow (Phase 4) rewrites this to <ecr-registry>/jerney/backend:<sha>
+          # on every push to main; the kind smoke test also builds and loads this exact tag,
+          # so it must match what that workflow builds.
           image: ghcr.io/alexjelani/jerney-backend:dev
           imagePullPolicy: Always
           ports:
