@@ -126,6 +126,19 @@ Gitleaks uses its default rules plus the documented exceptions in [.gitleaks.tom
 [CLAUDE.md](CLAUDE.md) holds the safe-mode rules for AI-assisted work in this repo: plan before apply,
 ask before creating or exposing AWS resources, no stored cloud keys, and never weakening a security gate.
 
+## HCP Terraform runs from GitHub
+
+The `hcp-cluster-run` workflow starts a run on the HCP workspace `jerney-cluster`. Hermes triggers it with:
+
+```bash
+gh workflow run hcp-cluster-run.yml -f action=plan   # or refresh-only, destroy-plan
+```
+
+Runs are created with auto-apply off, so each one waits for a human to press **Confirm & apply** in HCP.
+The workflow prints only the run URL and status. The free HCP tier has no plan-only token (owners team only),
+so the owners token is stored as the secret `TF_API_TOKEN` in the GitHub environment `hcp-runs`, limited to the
+`main` branch. It is never on the Hermes VM, which keeps the token out of reach of the AI agent.
+
 ## Container hardening
 
 | Control | Where |
