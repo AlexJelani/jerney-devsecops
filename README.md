@@ -135,7 +135,11 @@ gh workflow run hcp-cluster-run.yml -f action=plan   # or refresh-only, destroy-
 ```
 
 Runs are created with auto-apply off, so each one waits for a human to press **Confirm & apply** in HCP.
-The workflow prints only the run URL and status. The free HCP tier has no plan-only token (owners team only),
+After creating the run, the workflow checks on it every 10 seconds (read-only, for up to about 10 minutes)
+and prints the final status, the plan counts ("Plan: X to add, Y to change, Z to destroy") and the run URL,
+in the log and in the job summary. Refresh-only runs normally show zero counts. If the plan is still running
+after 10 minutes, the job says so and passes; check HCP for the result. An errored run fails the job. The
+workflow never applies, discards or cancels anything: a human still has to press **Confirm & apply**. The free HCP tier has no plan-only token (owners team only),
 so the owners token is stored as the secret `TF_API_TOKEN` in the GitHub environment `hcp-runs`, limited to the
 `main` branch. It is never on the Hermes VM, which keeps the token out of reach of the AI agent.
 
