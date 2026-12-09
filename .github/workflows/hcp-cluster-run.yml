@@ -1,0 +1,80 @@
+name: HCP cluster run
+
+# Starts a run on the HCP Terraform workspace jerney-cluster. Every run is created
+# with auto-apply false, so it always stops and waits for a human to press
+# "Confirm & apply" in HCP. The HCP token lives only in the hcp-runs environment
+# secret TF_API_TOKEN (restricted to main), never on the Hermes VM.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What kind of run to start"
+        required: true
+        type: choice
+        options:
+          - refresh-only
+          - plan
+          - destroy-plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hcp-cluster-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hcp-runs
+    permissions:
+      contents: read
+    env:
+      HCP_ORG: alexander-tech-inc
+      HCP_WORKSPACE: jerney-cluster
+      RUN_ACTION: ${{ inputs.action }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create HCP Terraform run
+        env:
+          TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          case "$RUN_ACTION" in
+            refresh-only) refresh=true;  destroy=false; msg="Refresh-only run from GitHub Actions" ;;
+            plan)         refresh=false; destroy=false; msg="Plan run from GitHub Actions" ;;
+            destroy-plan) refresh=false; destroy=true;  msg="Destroy plan run from GitHub Actions" ;;
+            *) echo "Unknown action: $RUN_ACTION" >&2; exit 1 ;;
+          esac
+
+          api="https://app.terraform.io/api/v2"
+          auth="Authorization: Bearer ${TF_API_TOKEN}"
+
+          ws_id=$(curl -sS --fail-with-body --max-time 30 \
+            -H "$auth" -H "Content-Type: application/vnd.api+json" \
+            "${api}/organizations/${HCP_ORG}/workspaces/${HCP_WORKSPACE}" | jq -er '.data.id')
+
+          payload=$(jq -n \
+            --arg ws "$ws_id" --arg msg "$msg" \
+            --argjson refresh "$refresh" --argjson destroy "$destroy" \
+            '{data: {type: "runs",
+               attributes: {"message": $msg, "refresh-only": $refresh, "is-destroy": $destroy, "auto-apply": false},
+               relationships: {workspace: {data: {type: "workspaces", id: $ws}}}}}')
+
+          resp=$(curl -sS --fail-with-body --max-time 30 -X POST \
+            -H "$auth" -H "Content-Type: application/vnd.api+json" \
+            -d "$payload" "${api}/runs")
+
+          run_id=$(jq -er '.data.id' <<<"$resp")
+          status=$(jq -er '.data.attributes.status' <<<"$resp")
+          echo "Action: ${RUN_ACTION}"
+          echo "Status: ${status}"
+          echo "Run URL: https://app.terraform.io/app/${HCP_ORG}/workspaces/${HCP_WORKSPACE}/runs/${run_id}"
+          echo "The run waits for Confirm & apply in HCP; nothing is applied automatically."
