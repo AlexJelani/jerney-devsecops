@@ -27,7 +27,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: hcp-runs
     permissions:
       contents: read
@@ -74,7 +74,80 @@ jobs:
 
           run_id=$(jq -er '.data.id' <<<"$resp")
           status=$(jq -er '.data.attributes.status' <<<"$resp")
-          echo "Action: ${RUN_ACTION}"
-          echo "Status: ${status}"
-          echo "Run URL: https://app.terraform.io/app/${HCP_ORG}/workspaces/${HCP_WORKSPACE}/runs/${run_id}"
+          run_url="https://app.terraform.io/app/${HCP_ORG}/workspaces/${HCP_WORKSPACE}/runs/${run_id}"
+          echo "Created run ${run_id} (status: ${status})"
+
+          # From here on, read-only GETs only. This workflow never confirms,
+          # applies, discards or cancels a run.
+          is_done() {
+            case "$1" in
+              planned|cost_estimated|policy_checked|policy_override|policy_soft_failed|\
+              planned_and_finished|errored|canceled|discarded|force_canceled|applied|confirmed)
+                return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          interval=10
+          max_polls=60   # 60 x 10s = about 10 minutes
+          polls=0
+          while ! is_done "$status" && [ "$polls" -lt "$max_polls" ]; do
+            sleep "$interval"
+            polls=$((polls + 1))
+            resp=$(curl -sS --fail-with-body --max-time 30 \
+              -H "$auth" -H "Content-Type: application/vnd.api+json" \
+              "${api}/runs/${run_id}")
+            status=$(jq -er '.data.attributes.status' <<<"$resp")
+            echo "Poll ${polls}: ${status}"
+          done
+
+          lines=("Action: ${RUN_ACTION}" "Status: ${status}")
+
+          if ! is_done "$status"; then
+            lines+=("Plan: not finished yet. Still running, check HCP.")
+          else
+            plan_id=$(jq -r '.data.relationships.plan.data.id // empty' <<<"$resp")
+            if [ -n "$plan_id" ]; then
+              plan=$(curl -sS --fail-with-body --max-time 30 \
+                -H "$auth" -H "Content-Type: application/vnd.api+json" \
+                "${api}/plans/${plan_id}")
+              add=$(jq -er '.data.attributes."resource-additions" // 0' <<<"$plan")
+              change=$(jq -er '.data.attributes."resource-changes" // 0' <<<"$plan")
+              destroy_n=$(jq -er '.data.attributes."resource-destructions" // 0' <<<"$plan")
+              imports=$(jq -r '.data.attributes."resource-imports" // empty' <<<"$plan")
+              has_changes=$(jq -r '.data.attributes."has-changes" | if . == null then "unknown" else tostring end' <<<"$resp")
+
+              counts="Plan: ${add} to add, ${change} to change, ${destroy_n} to destroy"
+              if [ -n "$imports" ]; then
+                counts="${counts}, ${imports} to import"
+              fi
+              lines+=("$counts" "Has changes: ${has_changes}")
+              if [ "$RUN_ACTION" = "refresh-only" ]; then
+                lines+=("Refresh-only run: resource counts are expected to be zero; it only updates state.")
+              fi
+            else
+              lines+=("Plan: no plan attached to this run.")
+            fi
+          fi
+
+          lines+=("Run URL: ${run_url}")
+
+          printf '%s\n' "${lines[@]}"
           echo "The run waits for Confirm & apply in HCP; nothing is applied automatically."
+
+          {
+            echo "### HCP Terraform run"
+            echo
+            printf -- '- %s\n' "${lines[@]}"
+            echo
+            echo "The run waits for **Confirm & apply** in HCP; nothing is applied automatically."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" = "errored" ]; then
+            echo "::error::HCP run ${run_id} finished with status errored. See ${run_url}"
+            exit 1
+          fi
+
+          if ! is_done "$status"; then
+            echo "Still running after about 10 minutes (last status: ${status}). Check HCP: ${run_url}"
+          fi
