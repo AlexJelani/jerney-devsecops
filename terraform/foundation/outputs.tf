@@ -13,6 +13,16 @@ output "terraform_apply_role_arn" {
   value       = aws_iam_role.terraform_apply.arn
 }
 
+output "github_actions_tf_plan_role_arn" {
+  description = "Role the Terraform plan job assumes via OIDC. Set as repo variable AWS_TF_PLAN_ROLE_ARN."
+  value       = aws_iam_role.github_actions_tf_plan.arn
+}
+
+output "github_actions_tf_apply_role_arn" {
+  description = "Role the Terraform apply job assumes via OIDC (only inside the terraform-apply GitHub Environment). Set as repo variable AWS_TF_APPLY_ROLE_ARN."
+  value       = aws_iam_role.github_actions_tf_apply.arn
+}
+
 output "ecr_repository_urls" {
   description = "Repository URL by service name."
   value       = { for k, v in aws_ecr_repository.app : k => v.repository_url }

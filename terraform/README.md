@@ -134,6 +134,12 @@ keys) while idle.
 
 See `security/exceptions.yaml`. `CKV_TF_1` (module source should be a commit hash) is excepted for
 the `terraform-aws-modules/*` registry sources, pinned instead by `~>` plus the committed
-`.terraform.lock.hcl`. Three IAM-policy checks on the KMS key policies in
-`foundation/kms.tf` are excepted because they're resource-based key policies, where `*` means
-"this key", not an identity-based policy granting access to every resource.
+`.terraform.lock.hcl`. IAM-policy checks on the KMS key policies in `foundation/kms.tf` and
+`bootstrap/main.tf` are excepted because they're resource-based key policies, where `*` means
+"this key", not an identity-based policy granting access to every resource. A couple of S3 checks
+on the state and log buckets (event notifications, cross-region replication) are excepted as
+overkill for a single-region personal project with no other readers; versioning already covers
+the realistic failure modes. The log bucket uses SSE-S3 instead of SSE-KMS (excepted) since S3's
+log delivery service can't write to a KMS-encrypted bucket without extra grants. `CKV_GHA_7`
+(workflow_dispatch inputs) is excepted for both `hcp-cluster-run.yml` and `terraform.yml`, whose
+inputs are closed choice lists, never interpolated into a shell command.
