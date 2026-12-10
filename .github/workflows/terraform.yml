@@ -38,9 +38,35 @@ env:
   AWS_REGION: us-east-1
 
 jobs:
+  # A dedicated job to compute the directory matrix, rather than an inline
+  # fromJson(format(...)) ternary in each job's `strategy.matrix`: GitHub Actions
+  # does not short-circuit function-call arguments the way it short-circuits
+  # && / ||, so format('...', inputs.directory) was evaluated (and the whole
+  # workflow failed to even schedule its jobs) on pull_request runs too, where
+  # `inputs` has no meaningful value.
+  directories:
+    name: Compute directory matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.compute.outputs.matrix }}
+    steps:
+      - name: Compute
+        id: compute
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DIRECTORY: ${{ github.event.inputs.directory }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "matrix=[\"${INPUT_DIRECTORY}\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix=["foundation","cluster"]' >> "$GITHUB_OUTPUT"
+          fi
+
   plan:
     name: Plan (${{ matrix.directory }})
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
+    needs: directories
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'plan')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -49,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: ${{ fromJson(github.event_name == 'workflow_dispatch' && format('[\"{0}\"]', inputs.directory) || '[\"foundation\",\"cluster\"]') }}
+        directory: ${{ fromJson(needs.directories.outputs.matrix) }}
     defaults:
       run:
         working-directory: terraform/${{ matrix.directory }}
@@ -95,7 +121,8 @@ jobs:
 
   apply:
     name: Apply (${{ matrix.directory }})
-    if: github.event_name == 'workflow_dispatch' && (inputs.action == 'apply' || inputs.action == 'destroy')
+    needs: directories
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.action == 'apply' || github.event.inputs.action == 'destroy')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: terraform-apply
@@ -106,7 +133,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        directory: ${{ fromJson(format('[\"{0}\"]', inputs.directory)) }}
+        directory: ${{ fromJson(needs.directories.outputs.matrix) }}
     defaults:
       run:
         working-directory: terraform/${{ matrix.directory }}
