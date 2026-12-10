@@ -164,7 +164,7 @@ jobs:
           rm -f tfplan
 
   apply:
-    name: ${{ needs.setup.outputs.action == 'destroy' && 'Destroy' || 'Apply' }} (${{ fromJSON(needs.setup.outputs.stacks)[0] }})
+    name: Apply or destroy (after approval)
     needs: [setup, plan]
     if: needs.setup.outputs.action != 'plan' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
