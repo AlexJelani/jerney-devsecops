@@ -1,4 +1,0 @@
-# Copy to backend.hcl (gitignored) after running terraform/bootstrap, filling in its
-# state_bucket_name and lock_table_name outputs. Then: terraform init -backend-config=backend.hcl
-bucket         = "REPLACE_WITH_state_bucket_name_OUTPUT"
-dynamodb_table = "REPLACE_WITH_lock_table_name_OUTPUT"

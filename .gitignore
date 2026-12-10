@@ -30,8 +30,6 @@ kubeconfig*
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
-backend.hcl
-!backend.hcl.example
 
 # Compose file secrets (Grafana admin password)
 secrets/
