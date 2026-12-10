@@ -49,13 +49,15 @@ environment for Jay to approve it in GitHub.
 
 ## Open tasks
 
+Each task is also a GitHub issue; close it from the PR that finishes it (`Closes #NN`).
+
 | Task | Owner | Notes |
 | --- | --- | --- |
-| Finish the S3 migration: bucket policy fix, move state, foundation import + CI roles, `terraform-apply` environment and role secrets | Claude Code | Each AWS step waits for Jay's yes |
-| Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
-| Revoke HCP tokens: Jay's personal token and the `TF_API_TOKEN` secret; delete the `hcp-runs` environment and both HCP workspaces | Jay | Once HCP Terraform is back online |
-| Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
-| Remove `terraform/foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` | Any agent | Follow-up PR after the foundation apply |
+| #42 Finish the S3 migration: bucket policy fix, move state, foundation import + CI roles, `terraform-apply` environment and role secrets | Claude Code | Each AWS step waits for Jay's yes |
+| #39 Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
+| #40 Revoke HCP tokens: Jay's personal token and the `TF_API_TOKEN` secret; delete the `hcp-runs` environment and both HCP workspaces | Jay | Once HCP Terraform is back online |
+| #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
+| #43 Remove `terraform/foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` | Any agent | Follow-up PR after the foundation apply |
 | Phase 5: Argo CD | Next | After the cluster is back |
 
 ## Handoff log
