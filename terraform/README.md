@@ -1,82 +1,101 @@
 # Terraform (Phase 3)
 
 All AWS infrastructure for this project is code, with no long-lived AWS access keys anywhere.
-State lives in **S3 + DynamoDB** (`terraform/bootstrap`), and plans/applies run as **GitHub
-Actions** jobs via OIDC (`.github/workflows/terraform.yml`) - moved off HCP Terraform in
-December 2026 after HashiCorp's own HCP Terraform environment had a security incident (see
-`docs/runbooks/`). Three directories:
+State lives in an S3 bucket in this account; plans and applies run in GitHub Actions
+([`.github/workflows/terraform.yml`](../.github/workflows/terraform.yml)) through GitHub OIDC.
 
-| Directory | Lifecycle | Holds |
-| --- | --- | --- |
-| `terraform/bootstrap` | Applied once, locally, never again | The S3 state bucket and DynamoDB lock table that the other two use |
-| `terraform/foundation` | Stays up | OIDC roles (GitHub Actions supply-chain + Terraform plan/apply), ECR repos, KMS keys, the Snyk token SSM parameter |
-| `terraform/cluster` | Destroyed after each working session | VPC, one NAT gateway, EKS Auto Mode cluster |
+| Root | Lifecycle | Runs where | Holds |
+| --- | --- | --- | --- |
+| `terraform/state-backend` | Applied once, then rarely | Locally, by Jay only | The state bucket (versioned, SSE-KMS, TLS-only, no public access, access-logged), its KMS key and its log bucket |
+| `terraform/foundation` | Stays up | GitHub Actions | GitHub OIDC provider and roles (supply chain, Terraform plan, Terraform apply), ECR repos, KMS keys |
+| `terraform/cluster` | Destroyed after each working session | GitHub Actions | VPC, one NAT gateway, EKS Auto Mode cluster, SSM tunnel host |
 
-`foundation` and `cluster` apply only from the `terraform-apply` GitHub Environment, which has
-Jay set as a required reviewer in repo Settings > Environments - every apply stops there for a
-human to read the plan (shown in the job summary) before anything is created, changed or
-destroyed.
+Locking uses Terraform's S3-native lock file (`use_lockfile`, Terraform 1.10+): no DynamoDB table.
 
-## One-time setup (Jay)
+### Why not HCP Terraform any more
 
-1. **Bootstrap the state backend** (local, your own AWS session - this is the one Terraform
-   directory with no remote backend, since it creates the thing the others store state in):
+This project ran on HCP Terraform until HashiCorp disclosed unauthorized access inside the HCP
+Terraform environment in December 2026 and suspended the service. HCP held the state and could
+mint OIDC tokens for a role with broad rights in this account. The response (CloudTrail review,
+removing a dormant admin role, a deny-all on the HCP role) is in
+[`docs/incidents/2026-12-10-hcp-terraform.md`](../docs/incidents/2026-12-10-hcp-terraform.md). Keeping state and runs inside this account and GitHub removes the
+third party from the trust chain.
+
+## How a change runs
+
+| Trigger | What happens |
+| --- | --- |
+| Pull request touching `terraform/foundation` or `terraform/cluster` | Plan both roots with the **read-only** plan role (`jerney-tf-plan`). The job summary lists every resource change. |
+| Merge to `main` touching `terraform/foundation` | Plan, then wait for Jay's approval on the `terraform-apply` environment, then apply. |
+| Actions → Terraform → Run workflow (`cluster`, `apply` or `destroy`) | Plan, wait for approval, apply. This is how the cluster goes up and down each session. |
+
+The apply job re-plans and refuses to apply if its change set differs from the one shown in the
+plan job Jay approved (a digest of actions and addresses).
+
+The two roles, from `terraform/foundation/oidc-terraform-ci.tf`:
+
+- **`jerney-tf-plan`**: `ReadOnlyAccess`, plus read on the state bucket and write on lock files
+  only. Explicitly denied `kms:Decrypt` on every key except the state key, and denied reading
+  this account's SSM parameters and Secrets Manager values. Trusts pull requests and `main`.
+- **`jerney-tf-apply`**: `PowerUserAccess` plus IAM limited to `jerney-*` roles, policies and
+  instance profiles. Explicitly denied editing itself and tampering with the state bucket or key.
+  Trusts only the `terraform-apply` environment's OIDC subject.
+
+## One-time setup: moving off HCP Terraform
+
+Every AWS step is plan first, then apply only after Jay's yes (CLAUDE.md safe mode). Use
+Terraform 1.10 or newer locally, with the `dev` Identity Center profile.
+
+1. **State bucket** (local, once). The backend block points at the bucket it is about to create,
+   so the first apply uses local state, then moves it into the bucket:
    ```bash
-   cd terraform/bootstrap && terraform init && terraform plan   # review with Claude first
-   terraform apply                                              # your `dev` AWS profile
-   terraform output state_bucket_name                            # note both outputs
-   terraform output lock_table_name
+   cd terraform/state-backend
+   printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf   # git-ignored
+   terraform init && terraform plan        # review, then:
+   terraform apply
+   rm backend_override.tf
+   terraform init -migrate-state           # answer yes: local state -> S3
+   rm -f terraform.tfstate terraform.tfstate.backup
    ```
-   Back up `terraform/bootstrap/terraform.tfstate` somewhere outside the repo - it's the only
-   record of the bucket/table (this directory has no remote backend by design).
-2. For `foundation` and `cluster`, copy `backend.hcl.example` to `backend.hcl` (gitignored) in
-   each directory and fill in the two outputs above, then:
+2. **Foundation** (local, once). Its state is rebuilt from what exists in AWS
+   (`foundation/imports.tf`), not copied from HCP. The same apply creates the two Terraform CI
+   roles and drops the HCP role from the code:
    ```bash
-   cd terraform/foundation && terraform init -backend-config=backend.hcl
+   cd terraform/foundation
+   terraform init -reconfigure && terraform plan   # expect: imports, the new CI roles; nothing destroyed
+   terraform apply
    ```
-3. **Bootstrap the OIDC trust**, same reasoning as before: `foundation` creates the IAM roles
-   GitHub Actions itself will use for every later Terraform run, so its first apply can't use
-   them yet - run it with your own Identity Center session (`terraform plan` then `terraform
-   apply` from your Mac).
-4. In repo Settings > Secrets and variables > Actions > Variables, set:
-   - `AWS_TF_PLAN_ROLE_ARN` = `github_actions_tf_plan_role_arn` output
-   - `AWS_TF_APPLY_ROLE_ARN` = `github_actions_tf_apply_role_arn` output
-   - `TF_STATE_BUCKET` = the bootstrap `state_bucket_name` output
-   - `TF_STATE_LOCK_TABLE` = the bootstrap `lock_table_name` output
-5. In repo Settings > Environments, create `terraform-apply` with Jay as a required reviewer.
-6. Repeat step 2's `terraform init -backend-config=backend.hcl` for `terraform/cluster`.
+   The old `jerney-hcp-terraform` role is not in the new state, so Terraform leaves it alone.
+   Delete it by hand once the new workflow works (it already carries a deny-all policy).
+3. **GitHub** (repo settings):
+   - Environment `terraform-apply`: required reviewer `@AlexJelani`, deployment branches limited
+     to `main`.
+   - Secrets: `TF_PLAN_ROLE_ARN` and `TF_APPLY_ROLE_ARN` (the foundation outputs
+     `terraform_plan_role_arn` and `terraform_apply_role_arn`).
+   - Variable: `EKS_ADMIN_PRINCIPAL_ARN`, Jay's Identity Center role ARN, for the cluster's admin
+     access entry. Find it with:
+     ```bash
+     aws iam list-roles --query "Roles[?contains(RoleName,'AdministratorAccess')].Arn" --profile dev
+     ```
+4. **Cluster**: Actions → Terraform → Run workflow → `cluster`, `apply`. When it finishes, follow
+   "kubectl access" below.
+5. Clean up: delete `foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` in a
+   follow-up PR; delete the HCP workspaces and revoke every HCP token once HCP is back.
 
-### Old setup (HCP Terraform, retired)
+Changes to the apply role itself (`jerney-tf-apply`) also run locally: the role is denied editing
+itself, so a compromised workflow can't widen its own permissions.
 
-1. In HCP Terraform, create both workspaces under Default Project, pointed at this repo and the
-   working directories above. Manual apply, not auto-apply.
-2. `jerney-cluster` needs one workspace variable, set as a **Terraform variable** (not sensitive,
-   it's an ARN, not a secret): `jay_iam_principal_arn`. Find it with:
-   ```bash
-   aws iam list-roles --query "Roles[?contains(RoleName,'AdministratorAccess')].Arn" --profile dev
-   ```
-3. **Bootstrap the OIDC trust.** `foundation` creates the IAM role HCP Terraform itself will use
-   for every later run (`hcp_terraform_role_arn`), so its first apply can't use that role yet — it
-   has to run with your own Identity Center session:
-   - Locally: `cd terraform/foundation && terraform init && terraform plan`, review it with Claude,
-     then `terraform apply` with your `dev` AWS profile active.
-   - Or: queue the first run from the HCP Terraform UI; it uses your account's own credentials the
-     same way until dynamic credentials are turned on.
-4. Once `jerney-foundation` has applied, open its workspace settings and set these environment
-   variables so it (and `jerney-cluster`) use dynamic credentials from then on:
-   - `TFC_AWS_PROVIDER_AUTH` = `true`
-   - `TFC_AWS_RUN_ROLE_ARN` = the `hcp_terraform_role_arn` output
-5. Set the real Snyk token (Terraform writes a placeholder on purpose, so the value never sits in
-   a plan or state as something Terraform manages):
-   ```bash
-   aws ssm put-parameter --name /devsecops/snyk-token --type SecureString --overwrite \
-     --value "<your Snyk token>" --profile dev
-   ```
-6. Apply `jerney-cluster`. When it finishes:
-   ```bash
-   aws eks update-kubeconfig --name jerney-dev --region us-east-1 --profile dev
-   kubectl get nodes
-   ```
+### The Snyk token
+
+The `/devsecops/snyk-token` parameter is managed outside Terraform, so its value never lands in
+state (Terraform stores a SecureString's decrypted value in state on every refresh). Set or rotate
+it with:
+```bash
+read -rs "SNYK?Snyk token (hidden): " && echo && \
+aws ssm put-parameter --profile dev --region us-east-1 --name /devsecops/snyk-token \
+  --type SecureString --key-id alias/jerney-eks-secrets --overwrite \
+  --value "$SNYK" --query Version --output text && unset SNYK
+```
 
 ## kubectl access: the SSM tunnel host
 
@@ -87,7 +106,7 @@ inbound security group rule, about $0.004/hour, destroyed with the rest of the c
 
 1. Install the Session Manager plugin once: `brew install --cask session-manager-plugin`.
 2. Read the exact command for this run from the `kubectl_tunnel_command` output (`terraform output
-   kubectl_tunnel_command` in `terraform/cluster`, or from the HCP Terraform run), and start it in
+   kubectl_tunnel_command` in `terraform/cluster`, or from the Apply job's log), and start it in
    its own terminal tab — it holds the tunnel open:
    ```bash
    aws ssm start-session --profile dev --target <bastion-instance-id> \
@@ -106,11 +125,10 @@ inbound security group rule, about $0.004/hour, destroyed with the rest of the c
 
 ## Teardown
 
-At the end of each working session, run the `Terraform (foundation / cluster)` workflow from the
-Actions tab (`workflow_dispatch`): directory `cluster`, action `destroy`. It still stops at the
-`terraform-apply` Environment for Jay's approval and shows the destroy plan in the job summary
-before anything is torn down. `foundation` (OIDC roles, ECR, KMS, SSM) stays up between sessions —
-it holds nothing that costs money while idle.
+At the end of each working session: Actions → Terraform → Run workflow → `cluster`, `destroy`.
+Read the destroy plan in the Plan job's summary, then approve. `terraform/foundation` (OIDC roles,
+ECR, KMS) and the state bucket stay up between sessions; together they cost about $3/month (KMS
+keys) while idle.
 
 ## Checkov exceptions in this phase
 

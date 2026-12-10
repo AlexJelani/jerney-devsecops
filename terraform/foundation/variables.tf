@@ -26,9 +26,3 @@ variable "github_oidc_sub_prefix" {
   type        = string
   default     = "repo:AlexJelani@94719282/jerney-devsecops@1484618161"
 }
-
-variable "hcp_organization" {
-  description = "HCP Terraform organization name."
-  type        = string
-  default     = "alexander-tech-inc"
-}

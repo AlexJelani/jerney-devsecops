@@ -3,9 +3,14 @@ output "github_actions_role_arn" {
   value       = aws_iam_role.github_actions.arn
 }
 
-output "hcp_terraform_role_arn" {
-  description = "Role HCP Terraform assumes via OIDC. Set as TFC_AWS_RUN_ROLE_ARN on each workspace. Kept only until the S3 backend migration is verified; remove once HCP is no longer used."
-  value       = aws_iam_role.hcp_terraform.arn
+output "terraform_plan_role_arn" {
+  description = "Read-only role the Terraform workflow assumes for plans. Store as the GitHub secret TF_PLAN_ROLE_ARN."
+  value       = aws_iam_role.terraform_plan.arn
+}
+
+output "terraform_apply_role_arn" {
+  description = "Role the Terraform workflow assumes for applies, only from the terraform-apply environment. Store as the GitHub secret TF_APPLY_ROLE_ARN."
+  value       = aws_iam_role.terraform_apply.arn
 }
 
 output "github_actions_tf_plan_role_arn" {
@@ -29,6 +34,6 @@ output "eks_secrets_kms_key_arn" {
 }
 
 output "snyk_token_parameter_arn" {
-  description = "SSM parameter ARN for the Snyk token. Set its real value out of band."
-  value       = aws_ssm_parameter.snyk_token.arn
+  description = "SSM parameter ARN for the Snyk token. The parameter itself is managed outside Terraform (see ssm.tf)."
+  value       = local.snyk_token_parameter_arn
 }

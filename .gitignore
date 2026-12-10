@@ -35,3 +35,6 @@ backend.hcl
 
 # Compose file secrets (Grafana admin password)
 secrets/
+# Terraform override files (used once to bootstrap terraform/state-backend with local state)
+override.tf
+*_override.tf

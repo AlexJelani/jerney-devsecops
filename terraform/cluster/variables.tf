@@ -16,12 +16,6 @@ variable "cluster_name" {
   default     = "jerney-dev"
 }
 
-variable "hcp_organization" {
-  description = "HCP Terraform organization name, for reading the foundation workspace's state."
-  type        = string
-  default     = "alexander-tech-inc"
-}
-
 variable "vpc_cidr" {
   description = "CIDR for the cluster VPC."
   type        = string
@@ -40,7 +34,8 @@ variable "jay_iam_principal_arn" {
     Center permission set role:
     arn:aws:iam::<account-id>:role/aws-reserved/sso.amazonaws.com/<region>/AWSReservedSSO_AdministratorAccess_<suffix>
     Find it with: aws iam list-roles --query "Roles[?contains(RoleName,'AdministratorAccess')].Arn"
-    Set as a workspace variable in HCP Terraform; not committed with a real value.
+    Set as TF_VAR_jay_iam_principal_arn from the GitHub Actions variable
+    EKS_ADMIN_PRINCIPAL_ARN (see .github/workflows/terraform.yml); not committed.
   EOT
   type        = string
 }

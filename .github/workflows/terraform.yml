@@ -1,187 +1,221 @@
-name: Terraform (foundation / cluster)
+name: Terraform
 
-# Plan and apply for terraform/foundation and terraform/cluster, run here instead of
-# HCP Terraform (moved off it Dec 2026, after HashiCorp's own HCP Terraform
-# environment had a security incident - see docs/runbooks/). State lives in S3 +
-# DynamoDB (terraform/bootstrap), reached via GitHub OIDC - no long-lived AWS keys.
+# Plans and applies terraform/foundation and terraform/cluster from GitHub Actions,
+# with state in this account's S3 bucket (terraform/state-backend). Replaces HCP
+# Terraform after its December 2026 security incident.
 #
-# Plan runs on every PR that touches terraform/** and on manual dispatch, using a
-# read-only role any such run can assume. Apply only runs from the terraform-apply
-# GitHub Environment, which must have Jay set as a required reviewer in repo
-# settings - that approval gate is what actually stops an unattended apply; the
-# apply role's OIDC trust (terraform/foundation/oidc-github-terraform.tf) only
-# narrows which jobs can even request its credentials in the first place.
+#   Pull request          plan both roots with the read-only plan role; results in the
+#                         job summary.
+#   Push to main          plan foundation, then apply it after Jay approves the
+#   (terraform/foundation) terraform-apply environment.
+#   Manual (Run workflow) plan / apply / destroy one root. apply and destroy show their
+#                         plan first, then wait for Jay's approval.
+#
+# AWS access is GitHub OIDC only: no stored AWS keys. The plan role
+# (TF_PLAN_ROLE_ARN) is read-only. The apply role (TF_APPLY_ROLE_ARN) only trusts jobs in
+# the terraform-apply environment, which is limited to main and needs a reviewer.
+# The apply job re-plans and refuses to apply if its plan differs from the one Jay
+# approved.
+#
+# terraform/state-backend is never run here: it's applied locally by Jay only.
 
 on:
   pull_request:
+    branches: [main]
     paths:
-      - "terraform/**"
+      - "terraform/foundation/**"
+      - "terraform/cluster/**"
       - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/foundation/**"
   workflow_dispatch:
     inputs:
-      directory:
-        description: "Which workspace to run"
+      stack:
+        description: "Which root"
         required: true
         type: choice
-        options: [foundation, cluster]
+        options:
+          - cluster
+          - foundation
       action:
-        description: "plan, apply, or destroy (teardown - cluster only in practice)"
+        description: "plan only, or plan then (after approval) apply / destroy"
         required: true
         type: choice
-        options: [plan, apply, destroy]
+        options:
+          - plan
+          - apply
+          - destroy
 
 permissions:
   contents: read
 
+concurrency:
+  # One run per root at a time; never cancel a run that may be mid-apply.
+  group: terraform-${{ github.event_name == 'workflow_dispatch' && inputs.stack || github.ref }}
+  cancel-in-progress: false
+
 env:
-  TF_VERSION: "1.9.8" # matches tfenv on Jay's Mac
+  TF_VERSION: "1.17.3"
   AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # The cluster root's EKS admin access entry (Jay's Identity Center role ARN).
+  TF_VAR_jay_iam_principal_arn: ${{ vars.EKS_ADMIN_PRINCIPAL_ARN }}
 
 jobs:
-  # A dedicated job to compute the directory matrix, rather than an inline
-  # fromJson(format(...)) ternary in each job's `strategy.matrix`: GitHub Actions
-  # does not short-circuit function-call arguments the way it short-circuits
-  # && / ||, so format('...', inputs.directory) was evaluated (and the whole
-  # workflow failed to even schedule its jobs) on pull_request runs too, where
-  # `inputs` has no meaningful value.
-  directories:
-    name: Compute directory matrix
+  setup:
+    name: Select roots
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
-      matrix: ${{ steps.compute.outputs.matrix }}
+      stacks: ${{ steps.pick.outputs.stacks }}
+      action: ${{ steps.pick.outputs.action }}
     steps:
-      - name: Compute
-        id: compute
+      - id: pick
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_DIRECTORY: ${{ github.event.inputs.directory }}
+          EVENT: ${{ github.event_name }}
+          IN_STACK: ${{ inputs.stack }}
+          IN_ACTION: ${{ inputs.action }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "matrix=[\"${INPUT_DIRECTORY}\"]" >> "$GITHUB_OUTPUT"
-          else
-            echo 'matrix=["foundation","cluster"]' >> "$GITHUB_OUTPUT"
-          fi
+          case "$EVENT" in
+            pull_request)      stacks='["foundation","cluster"]'; action=plan ;;
+            push)              stacks='["foundation"]';           action=apply ;;
+            workflow_dispatch) stacks="[\"${IN_STACK}\"]";        action="$IN_ACTION" ;;
+            *) echo "::error::unexpected event $EVENT"; exit 1 ;;
+          esac
+          echo "stacks=${stacks}" >> "$GITHUB_OUTPUT"
+          echo "action=${action}" >> "$GITHUB_OUTPUT"
 
   plan:
-    name: Plan (${{ matrix.directory }})
-    needs: directories
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'plan')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      id-token: write
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        directory: ${{ fromJson(needs.directories.outputs.matrix) }}
-    defaults:
-      run:
-        working-directory: terraform/${{ matrix.directory }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Configure AWS credentials (OIDC, plan role, no stored keys)
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
-        with:
-          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
-
-      - name: Terraform init
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
-        run: |
-          terraform init \
-            -backend-config="bucket=${TF_STATE_BUCKET}" \
-            -backend-config="dynamodb_table=${TF_STATE_LOCK_TABLE}"
-
-      - name: Terraform plan
-        run: terraform plan -no-color -input=false | tee /tmp/plan-${{ matrix.directory }}.txt
-
-      - name: Plan summary
-        if: always()
-        run: |
-          {
-            echo "### Terraform plan: ${{ matrix.directory }}"
-            echo '```'
-            tail -c 60000 /tmp/plan-${{ matrix.directory }}.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  apply:
-    name: Apply (${{ matrix.directory }})
-    needs: directories
-    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.action == 'apply' || github.event.inputs.action == 'destroy')
+    name: Plan (${{ matrix.stack }})
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: terraform-apply
     permissions:
-      id-token: write
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
-        directory: ${{ fromJson(needs.directories.outputs.matrix) }}
+        stack: ${{ fromJSON(needs.setup.outputs.stacks) }}
+    outputs:
+      digest: ${{ steps.summary.outputs.digest }}
     defaults:
       run:
-        working-directory: terraform/${{ matrix.directory }}
+        working-directory: terraform/${{ matrix.stack }}
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Configure AWS credentials (OIDC, apply role, no stored keys)
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.TF_PLAN_ROLE_ARN }}
+          role-session-name: tf-plan-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: Terraform init
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
-        run: |
-          terraform init \
-            -backend-config="bucket=${TF_STATE_BUCKET}" \
-            -backend-config="dynamodb_table=${TF_STATE_LOCK_TABLE}"
+      - name: Init
+        run: terraform init -lockfile=readonly
 
-      # The terraform-apply Environment's required reviewer is the actual approval
-      # gate (set in GitHub repo Settings > Environments). This job still shows the
-      # plan in the job summary before applying it, for the record.
-      - name: Terraform plan (shown before apply)
-        env:
-          DESTROY_FLAG: ${{ inputs.action == 'destroy' && '-destroy' || '' }}
+      - name: Format and validate
         run: |
-          # shellcheck disable=SC2086 # intentionally unquoted: empty or exactly "-destroy"
-          terraform plan -no-color -input=false $DESTROY_FLAG -out=tfplan | tee /tmp/plan-${{ matrix.directory }}.txt
+          terraform fmt -check -diff
+          terraform validate
 
-      - name: Plan summary
+      - name: Plan
+        env:
+          ACTION: ${{ needs.setup.outputs.action }}
         run: |
+          destroy_flag=""
+          [ "$ACTION" = "destroy" ] && destroy_flag="-destroy"
+          terraform plan $destroy_flag -lock-timeout=5m -out=tfplan
+
+      - name: Summarize
+        id: summary
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          # Resource addresses and actions only: no attribute values, so nothing
+          # sensitive reaches the summary. The digest lets the apply job prove it is
+          # applying the same change set Jay approved.
+          terraform show -json tfplan |
+            jq -r '.resource_changes[]? | select(.change.actions != ["no-op"]) |
+                   "\(.change.actions | join("+"))\t\(.address)"' | sort > changes.txt
+          digest="$(sha256sum changes.txt | cut -c1-16)"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           {
-            echo "### Terraform plan (about to ${{ inputs.action }}): ${{ matrix.directory }}"
-            echo '```'
-            tail -c 60000 /tmp/plan-${{ matrix.directory }}.txt
-            echo '```'
+            echo "### ${STACK}: $(wc -l < changes.txt | tr -d ' ') resource change(s), digest \`${digest}\`"
+            echo
+            if [ -s changes.txt ]; then
+              echo '```'
+              cat changes.txt
+              echo '```'
+            else
+              echo "No changes."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+          rm -f tfplan
 
-      - name: Terraform apply
-        run: terraform apply -input=false -auto-approve tfplan
+  apply:
+    name: Apply or destroy (after approval)
+    needs: [setup, plan]
+    if: needs.setup.outputs.action != 'plan' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Required reviewer + main-only deployment branch rule live on this environment,
+    # and the apply role trusts only this environment's OIDC subject.
+    environment: terraform-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      STACK: ${{ fromJSON(needs.setup.outputs.stacks)[0] }}
+      ACTION: ${{ needs.setup.outputs.action }}
+      APPROVED_DIGEST: ${{ needs.plan.outputs.digest }}
+    defaults:
+      run:
+        working-directory: terraform/${{ fromJSON(needs.setup.outputs.stacks)[0] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ secrets.TF_APPLY_ROLE_ARN }}
+          role-session-name: tf-apply-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -lockfile=readonly
+
+      - name: Re-plan and check it matches the approved plan
+        run: |
+          destroy_flag=""
+          [ "$ACTION" = "destroy" ] && destroy_flag="-destroy"
+          terraform plan $destroy_flag -lock-timeout=5m -out=tfplan
+          terraform show -json tfplan |
+            jq -r '.resource_changes[]? | select(.change.actions != ["no-op"]) |
+                   "\(.change.actions | join("+"))\t\(.address)"' | sort > changes.txt
+          digest="$(sha256sum changes.txt | cut -c1-16)"
+          if [ "$digest" != "$APPROVED_DIGEST" ]; then
+            echo "::error::Plan changed since approval (approved ${APPROVED_DIGEST}, now ${digest}). Not applying; re-run the workflow."
+            cat changes.txt
+            exit 1
+          fi
+          echo "Plan matches the approved digest ${digest}."
+
+      - name: Apply
+        run: terraform apply -lock-timeout=5m tfplan
