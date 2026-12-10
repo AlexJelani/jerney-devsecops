@@ -61,12 +61,49 @@ exceptions:
   - id: CKV_GHA_7
     tool: checkov
     title: workflow_dispatch inputs must be empty
-    scope: .github/workflows/hcp-cluster-run.yml (input "action", a fixed choice of refresh-only | plan | destroy-plan)
+    scope: .github/workflows/terraform.yml (inputs "stack" = cluster | foundation, "action" = plan | apply | destroy)
     reason: >-
       The check targets build workflows whose artifacts could be altered by user input. This workflow
-      builds nothing: the input is a closed choice list, is passed through an env var (never
-      interpolated into the script), and only selects which HCP Terraform run type to request.
-      Every run has auto-apply false and waits for a human Confirm & apply in HCP. Proposed by
-      Hermes, needs Jay's approval in the PR.
+      builds nothing: both inputs are closed choice lists, reach scripts only through env vars (never
+      interpolated into a run block), and only pick which Terraform root to plan and whether to
+      apply. apply and destroy run only on main, in the terraform-apply environment, after Jay's
+      approval, and only if the change set matches the plan Jay approved. Replaces the earlier
+      exception for hcp-cluster-run.yml, removed with HCP Terraform.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_145
+    tool: checkov
+    title: Ensure that S3 buckets are encrypted with KMS by default
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state_logs, the state bucket's access-log bucket)
+    reason: >-
+      S3 server access log delivery does not support SSE-KMS on the target bucket, so the log bucket
+      uses SSE-S3 (AES-256). It holds request metadata only (requester, key, time), never state
+      contents. The state bucket itself is SSE-KMS with a dedicated key and denies any other
+      encryption.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV2_AWS_62
+    tool: checkov
+    title: Ensure S3 buckets should have event notifications enabled
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state and its access-log bucket aws_s3_bucket.state_logs)
+    reason: >-
+      Nothing consumes events from the state or log buckets: state writes happen only from the
+      Terraform workflow (logged in GitHub Actions) or Jay's local runs, and access logging records
+      each request. An SNS/EventBridge target with no subscriber
+      adds cost and surface without detection value.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_144
+    tool: checkov
+    title: Ensure that S3 bucket has cross-region replication enabled
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state and its access-log bucket aws_s3_bucket.state_logs)
+    reason: >-
+      Single-region portfolio project (us-east-1 only, CLAUDE.md). Versioning with a 90-day
+      noncurrent-version window covers rollback, and state can be rebuilt from AWS with import
+      blocks, as done during the HCP Terraform migration. Replication would need a second bucket,
+      KMS key and role for no recovery benefit here.
     owner: "@AlexJelani"
     expires: "2027-06-30"

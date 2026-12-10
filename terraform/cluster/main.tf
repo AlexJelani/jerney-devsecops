@@ -10,15 +10,13 @@ provider "aws" {
   }
 }
 
-# Reads the foundation workspace's outputs (KMS key, role ARNs) without a stored key:
-# this also runs under HCP Terraform, so it authenticates with the org's own session.
+# Reads the foundation root's outputs (KMS key ARN) from its state in the S3 state bucket.
 data "terraform_remote_state" "foundation" {
-  backend = "remote"
+  backend = "s3"
 
   config = {
-    organization = var.hcp_organization
-    workspaces = {
-      name = "jerney-foundation"
-    }
+    bucket = "jerney-devsecops-tfstate"
+    key    = "foundation/terraform.tfstate"
+    region = "us-east-1"
   }
 }

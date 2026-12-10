@@ -17,7 +17,7 @@ Twelve phases, each landing as one reviewed pull request.
 | 0 | Repo and guardrails: pre-commit Gitleaks, CODEOWNERS, safe-mode rules for AI-assisted work | Done |
 | 1 | Local stack: hardened multi-stage, non-root images and Docker Compose; Prometheus metrics and Grafana | Done |
 | 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates ([workflow](.github/workflows/shift-left-ci.yml)) | Done |
-| 3 | Infrastructure as code: HCP Terraform with OIDC, VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM ([terraform/](terraform/)) | Done |
+| 3 | Infrastructure as code: Terraform with S3 state and GitHub Actions via OIDC (moved off HCP Terraform after its Dec 2026 incident), VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM ([terraform/](terraform/)) | Done |
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing ([workflow](.github/workflows/supply-chain.yml)) | Done |
 | 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests merged; Argo CD next |
 | 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | Planned |
@@ -126,22 +126,21 @@ Gitleaks uses its default rules plus the documented exceptions in [.gitleaks.tom
 [CLAUDE.md](CLAUDE.md) holds the safe-mode rules for AI-assisted work in this repo: plan before apply,
 ask before creating or exposing AWS resources, no stored cloud keys, and never weakening a security gate.
 
-## HCP Terraform runs from GitHub
+## Terraform runs from GitHub
 
-The `hcp-cluster-run` workflow starts a run on the HCP workspace `jerney-cluster`. Hermes triggers it with:
+The `terraform` workflow plans every pull request that touches `terraform/` with a read-only role,
+and applies only after Jay approves the `terraform-apply` environment. The cluster goes up and down
+each session from Actions → Terraform → Run workflow (`cluster`, `apply` or `destroy`). Trigger a
+plan from the CLI with:
 
 ```bash
-gh workflow run hcp-cluster-run.yml -f action=plan   # or refresh-only, destroy-plan
+gh workflow run terraform.yml -f stack=cluster -f action=plan
 ```
 
-Runs are created with auto-apply off, so each one waits for a human to press **Confirm & apply** in HCP.
-After creating the run, the workflow checks on it every 10 seconds (read-only, for up to about 10 minutes)
-and prints the final status, the plan counts ("Plan: X to add, Y to change, Z to destroy") and the run URL,
-in the log and in the job summary. Refresh-only runs normally show zero counts. If the plan is still running
-after 10 minutes, the job says so and passes; check HCP for the result. An errored run fails the job. The
-workflow never applies, discards or cancels anything: a human still has to press **Confirm & apply**. The free HCP tier has no plan-only token (owners team only),
-so the owners token is stored as the secret `TF_API_TOKEN` in the GitHub environment `hcp-runs`, limited to the
-`main` branch. It is never on the Hermes VM, which keeps the token out of reach of the AI agent.
+State lives in an S3 bucket in this AWS account and AWS access is GitHub OIDC only. Details, and
+why the project left HCP Terraform after HashiCorp's December 2026 incident, are in
+[terraform/README.md](terraform/README.md) and
+[docs/incidents/2026-12-10-hcp-terraform.md](docs/incidents/2026-12-10-hcp-terraform.md).
 
 ## Container hardening
 
