@@ -25,18 +25,18 @@ is shared between them.
 
 ## Current state
 
-_Last updated 2026-12-10 by Claude Code._
+_Last updated 2026-12-10 04:55 UTC by Claude Code._
 
 | Area | State |
 | --- | --- |
 | Phases | 0–4 done; 5 (Kubernetes and GitOps) manifests merged, Argo CD next. See the README table. |
-| Terraform | **Migrating off HCP Terraform** (HCP was breached on 2026-12-09 and is suspended). State moves to S3 bucket `jerney-devsecops-tfstate`; runs move to `.github/workflows/terraform.yml`. Claude Code is running the migration on Jay's Mac. **Don't run or change anything in `terraform/` until it's marked done here.** |
-| State bucket | Created 2026-12-10. A bucket-policy fix (PR #37) is needed before state can be written to it. |
-| Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC). Its state is being rebuilt from AWS by import; the new `jerney-tf-plan` and `jerney-tf-apply` roles don't exist yet, so the Terraform workflow's plan jobs fail until they do. |
-| Cluster (`terraform/cluster`) | Destroyed (no EKS, VPC or NAT running). Comes back through the new workflow after the migration. |
+| Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
+| State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
+| Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
+| Cluster (`terraform/cluster`) | Destroyed (no EKS, VPC or NAT running). Plan shows 58 to add. Bring it up with the workflow's `apply`, which waits for Jay. |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
-## How to run Terraform (after the migration)
+## How to run Terraform
 
 ```bash
 gh workflow run terraform.yml -f stack=cluster -f action=plan      # any agent may run plans
@@ -53,7 +53,6 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 
 | Task | Owner | Notes |
 | --- | --- | --- |
-| #42 Finish the S3 migration: bucket policy fix, move state, foundation import + CI roles, `terraform-apply` environment and role secrets | Claude Code | Each AWS step waits for Jay's yes |
 | #39 Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
 | #40 Revoke HCP tokens: Jay's personal token and the `TF_API_TOKEN` secret; delete the `hcp-runs` environment and both HCP workspaces | Jay | Once HCP Terraform is back online |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
@@ -65,4 +64,5 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
 - 2026-12-10, Claude Code: HCP incident response (CloudTrail review clean, dormant admin role
-  deleted, HCP role blocked); Terraform moved to S3 + GitHub Actions (#36); state bucket created.
+  deleted, HCP role blocked); Terraform moved to S3 + GitHub Actions (#36); state bucket, foundation
+  import and CI roles applied; `terraform-apply` environment and secrets set; plans green (#42).
