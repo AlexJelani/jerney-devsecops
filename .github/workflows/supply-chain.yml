@@ -97,6 +97,9 @@ jobs:
   update-manifests:
     name: Update k8s/ with the new image tags
     needs: [build-sign-push]
+    # workflow_dispatch can fire from any branch; a bot PR into main must only ever
+    # carry the tag change, never another branch's diff.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -106,6 +109,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+
+      # Cut the bot branch from the LATEST main, not from the triggering commit, so
+      # the tag rewrite below is always a one-line-per-service change against current
+      # main. Two bot PRs on the same base edit the same lines, so the second to merge
+      # conflicts instead of silently rolling main back to an older image SHA.
+      - name: Base bot branch on the latest main
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+          git checkout -B "bot/image-tags-${GITHUB_SHA}" refs/remotes/origin/main
 
       # Only the tag is committed. The ECR registry address (which contains the AWS
       # account ID) stays out of this public repo; Argo CD sets it at deploy time
@@ -139,7 +151,6 @@ jobs:
 
           git config user.name "jerney-bot"
           git config user.email "jerney-bot@users.noreply.github.com"
-          git checkout -B "$BRANCH"
           git add k8s/kustomization.yaml
           git commit -m "Update image tags to ${GITHUB_SHA}"
           # Explicit refspec: the force only ever applies to the bot's own branch.
@@ -155,4 +166,36 @@ jobs:
           else
             echo "PR #${PR_NUMBER} for ${BRANCH} already open; branch updated."
           fi
-          gh pr merge "$BRANCH" --auto --squash
+          PR_URL="$(gh pr view "$BRANCH" --json url --jq '.url')"
+
+          # gh pr merge --auto on a PR that is already mergeable (no required checks
+          # pending) either fails with "clean status" or merges at once, unscanned.
+          # Only enable auto-merge while required checks still block the PR, and never
+          # fall back to a plain merge. GitHub computes the state lazily, so wait for it.
+          STATE="UNKNOWN"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            STATE="$(gh pr view "$BRANCH" --json mergeStateStatus --jq '.mergeStateStatus')"
+            [ "$STATE" != "UNKNOWN" ] && break
+            sleep 3
+          done
+          case "$STATE" in
+            BLOCKED|BEHIND) ;;
+            DIRTY)
+              echo "::error::Not enabling auto-merge: ${BRANCH} conflicts with main (another tag update merged first). Re-run this job to rebase it on the latest main. PR: ${PR_URL}"
+              exit 1
+              ;;
+            *)
+              echo "::error::Not enabling auto-merge: PR state is ${STATE}, so it would fail or merge without waiting for the scans. Likely cause: required status checks are missing from the main ruleset. PR: ${PR_URL}"
+              exit 1
+              ;;
+          esac
+
+          if ! gh pr merge "$BRANCH" --auto --squash; then
+            echo "::error::Could not enable auto-merge. Likely cause: required status checks are missing from the main ruleset. PR: ${PR_URL}"
+            exit 1
+          fi
+          # Belt and braces: an open PR must now have auto-merge queued.
+          if [ "$(gh pr view "$BRANCH" --json state,autoMergeRequest --jq '.state == "OPEN" and .autoMergeRequest == null')" = "true" ]; then
+            echo "::error::Auto-merge is not enabled on the PR. Likely cause: required status checks are missing from the main ruleset. PR: ${PR_URL}"
+            exit 1
+          fi
