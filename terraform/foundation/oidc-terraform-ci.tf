@@ -254,7 +254,6 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
       "s3:PutBucketPublicAccessBlock",
       "s3:PutBucketOwnershipControls",
       "s3:DeleteObjectVersion",
-      "s3:DeleteObject",
       "s3:PutBucketLogging",
     ]
     resources = [
@@ -263,6 +262,17 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
       local.state_logs_arn,
       "${local.state_logs_arn}/*",
     ]
+  }
+
+  # DeleteObject is split out so the S3 native lock (<key>.tflock) can be released at the
+  # end of an apply; denying it on the lock left every run's state locked. Every other key
+  # in the state and log buckets stays undeletable, and DeleteObjectVersion above still
+  # blocks version deletion on everything, lock files included.
+  statement {
+    sid           = "DenyStateObjectDeletionExceptLocks"
+    effect        = "Deny"
+    actions       = ["s3:DeleteObject"]
+    not_resources = ["${local.state_bucket_arn}/*.tflock"]
   }
 
   statement {
