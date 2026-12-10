@@ -71,7 +71,7 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     sid       = "SnykTokenRead"
     effect    = "Allow"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.snyk_token.arn]
+    resources = [local.snyk_token_parameter_arn]
   }
 }
 

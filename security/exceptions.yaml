@@ -61,12 +61,49 @@ exceptions:
   - id: CKV_GHA_7
     tool: checkov
     title: workflow_dispatch inputs must be empty
-    scope: .github/workflows/hcp-cluster-run.yml (input "action", a fixed choice of refresh-only | plan | destroy-plan)
+    scope: .github/workflows/terraform.yml (inputs "stack" = cluster | foundation, "action" = plan | apply | destroy)
     reason: >-
       The check targets build workflows whose artifacts could be altered by user input. This workflow
-      builds nothing: the input is a closed choice list, is passed through an env var (never
-      interpolated into the script), and only selects which HCP Terraform run type to request.
-      Every run has auto-apply false and waits for a human Confirm & apply in HCP. Proposed by
-      Hermes, needs Jay's approval in the PR.
+      builds nothing: both inputs are closed choice lists, reach scripts only through env vars (never
+      interpolated into a run block), and only pick which Terraform root to plan and whether to
+      apply. apply and destroy run only on main, in the terraform-apply environment, after Jay's
+      approval, and only if the change set matches the plan Jay approved. Replaces the earlier
+      exception for hcp-cluster-run.yml, removed with HCP Terraform.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_18
+    tool: checkov
+    title: Ensure the S3 bucket has access logging enabled
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    reason: >-
+      Server access logging needs a second, separately secured log bucket for a bucket that only two
+      OIDC roles and Jay's admin session can reach. Changes to the state are already traceable:
+      versioning keeps every state write, each role session is in CloudTrail (AssumeRoleWithWebIdentity
+      plus the bucket-level management events), and the apply job's change set is in the GitHub
+      Actions log. Revisit if more than one AWS account or team writes state.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV2_AWS_62
+    tool: checkov
+    title: Ensure S3 buckets should have event notifications enabled
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    reason: >-
+      Nothing consumes events from the state bucket: writes happen only from the Terraform workflow
+      (logged in GitHub Actions) or Jay's local runs. An SNS/EventBridge target with no subscriber
+      adds cost and surface without detection value.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_144
+    tool: checkov
+    title: Ensure that S3 bucket has cross-region replication enabled
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    reason: >-
+      Single-region portfolio project (us-east-1 only, CLAUDE.md). Versioning with a 90-day
+      noncurrent-version window covers rollback, and state can be rebuilt from AWS with import
+      blocks, as done during the HCP Terraform migration. Replication would need a second bucket,
+      KMS key and role for no recovery benefit here.
     owner: "@AlexJelani"
     expires: "2027-06-30"
