@@ -254,7 +254,6 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
       "s3:PutBucketPublicAccessBlock",
       "s3:PutBucketOwnershipControls",
       "s3:DeleteObjectVersion",
-      "s3:DeleteObject",
       "s3:PutBucketLogging",
     ]
     resources = [
@@ -262,6 +261,26 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
       "${local.state_bucket_arn}/*",
       local.state_logs_arn,
       "${local.state_logs_arn}/*",
+    ]
+  }
+
+  # DeleteObject is split out so the S3 native lock (<key>.tflock) can be released at the
+  # end of an apply; denying it on the lock left every run's state locked. Only the locks of
+  # the two roots CI runs (foundation, cluster) are excepted; the state-backend lock stays
+  # denied because that root is only run locally. DeleteObjectVersion above still blocks
+  # version deletion on everything, lock files included.
+  #
+  # IAM does not allow resources and not_resources in one statement, so this Deny covers
+  # s3:DeleteObject on EVERY S3 object in the account, not just the state buckets. That is
+  # deliberate and only more restrictive. If a future root needs this role to delete objects
+  # in another bucket, add that bucket's object ARN to not_resources.
+  statement {
+    sid     = "DenyStateObjectDeletionExceptLocks"
+    effect  = "Deny"
+    actions = ["s3:DeleteObject"]
+    not_resources = [
+      "${local.state_bucket_arn}/foundation/*.tflock",
+      "${local.state_bucket_arn}/cluster/*.tflock",
     ]
   }
 
