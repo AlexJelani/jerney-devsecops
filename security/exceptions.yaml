@@ -31,7 +31,7 @@ exceptions:
   - id: CKV_AWS_111
     tool: checkov
     title: Ensure IAM policies does not allow write access without constraints
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
     reason: >-
       These are KMS key policies (resource-based), not IAM policies: "resources = [\"*\"]"
       means "this key", the standard shape of the AWS-recommended default KMS key policy
@@ -43,7 +43,7 @@ exceptions:
   - id: CKV_AWS_356
     tool: checkov
     title: Ensure no IAM policies documents allow "*" as a statement's resource for restrictable actions
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
     reason: >-
       Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
     owner: "@AlexJelani"
@@ -52,47 +52,9 @@ exceptions:
   - id: CKV_AWS_109
     tool: checkov
     title: Ensure IAM policies does not allow permissions management / resource exposure without constraints
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
     reason: >-
       Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
-    owner: "@AlexJelani"
-    expires: "2027-06-30"
-
-  - id: CKV2_AWS_62
-    tool: checkov
-    title: Ensure S3 buckets should have event notifications enabled
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state, .terraform_state_logs)
-    reason: >-
-      No downstream automation consumes state-bucket or log-bucket events; Terraform itself
-      is the only writer and reader of the state bucket, and nothing reads the logs bucket
-      except Jay, by hand, if he's investigating something. Nothing would subscribe to the
-      notifications.
-    owner: "@AlexJelani"
-    expires: "2027-06-30"
-
-  - id: CKV_AWS_144
-    tool: checkov
-    title: Ensure that S3 bucket has cross-region replication enabled
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state, .terraform_state_logs)
-    reason: >-
-      Single-region personal dev project (us-east-1 only, per CLAUDE.md). Cross-region
-      replication would double the state bucket's (and its log bucket's) cost and attack
-      surface for a project with no multi-region disaster-recovery requirement; S3
-      versioning already protects against a bad apply or accidental delete.
-    owner: "@AlexJelani"
-    expires: "2027-06-30"
-
-  - id: CKV_AWS_145
-    tool: checkov
-    title: Ensure that S3 buckets are encrypted with KMS by default
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state_logs)
-    reason: >-
-      This is the *logging target* bucket for the state bucket (which is itself
-      KMS-encrypted, see aws_kms_key.terraform_state). It uses SSE-S3 (AES256) instead of
-      SSE-KMS because S3's server access logging delivery service does not support writing
-      to a KMS-encrypted destination bucket without extra key-policy grants; the log
-      objects themselves (request metadata, not state contents) don't carry the same
-      sensitivity as the state bucket's own data.
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
