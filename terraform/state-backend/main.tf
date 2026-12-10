@@ -148,8 +148,16 @@ data "aws_iam_policy_document" "state_bucket" {
       identifiers = ["*"]
     }
 
+    # Only when the header is sent: a "...IfExists" test is true when the key is missing,
+    # which in a Deny would refuse every write that relies on the bucket default.
     condition {
-      test     = "StringNotEqualsIfExists"
+      test     = "Null"
+      variable = "s3:x-amz-server-side-encryption"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "StringNotEquals"
       variable = "s3:x-amz-server-side-encryption"
       values   = ["aws:kms"]
     }
@@ -167,8 +175,16 @@ data "aws_iam_policy_document" "state_bucket" {
       identifiers = ["*"]
     }
 
+    # Only when the header is sent: a "...IfExists" test is true when the key is missing,
+    # which in a Deny would refuse every write that relies on the bucket default.
     condition {
-      test     = "StringNotEqualsIfExists"
+      test     = "Null"
+      variable = "s3:x-amz-server-side-encryption-aws-kms-key-id"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "StringNotEquals"
       variable = "s3:x-amz-server-side-encryption-aws-kms-key-id"
       values   = [aws_kms_key.state.arn]
     }
