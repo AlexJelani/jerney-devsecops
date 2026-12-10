@@ -6,7 +6,7 @@ State lives in an S3 bucket in this account; plans and applies run in GitHub Act
 
 | Root | Lifecycle | Runs where | Holds |
 | --- | --- | --- | --- |
-| `terraform/state-backend` | Applied once, then rarely | Locally, by Jay only | The state bucket (versioned, SSE-KMS, TLS-only, no public access) and its KMS key |
+| `terraform/state-backend` | Applied once, then rarely | Locally, by Jay only | The state bucket (versioned, SSE-KMS, TLS-only, no public access, access-logged), its KMS key and its log bucket |
 | `terraform/foundation` | Stays up | GitHub Actions | GitHub OIDC provider and roles (supply chain, Terraform plan, Terraform apply), ECR repos, KMS keys |
 | `terraform/cluster` | Destroyed after each working session | GitHub Actions | VPC, one NAT gateway, EKS Auto Mode cluster, SSM tunnel host |
 

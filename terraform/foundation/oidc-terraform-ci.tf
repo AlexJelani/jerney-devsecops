@@ -27,6 +27,7 @@ data "terraform_remote_state" "state_backend" {
 locals {
   state_bucket_arn  = data.terraform_remote_state.state_backend.outputs.state_bucket_arn
   state_kms_key_arn = data.terraform_remote_state.state_backend.outputs.state_kms_key_arn
+  state_logs_arn    = data.terraform_remote_state.state_backend.outputs.state_logs_bucket_arn
 }
 
 # ---------------------------------------------------------------------------
@@ -253,10 +254,14 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
       "s3:PutBucketPublicAccessBlock",
       "s3:PutBucketOwnershipControls",
       "s3:DeleteObjectVersion",
+      "s3:DeleteObject",
+      "s3:PutBucketLogging",
     ]
     resources = [
       local.state_bucket_arn,
       "${local.state_bucket_arn}/*",
+      local.state_logs_arn,
+      "${local.state_logs_arn}/*",
     ]
   }
 

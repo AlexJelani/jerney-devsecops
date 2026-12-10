@@ -72,26 +72,26 @@ exceptions:
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
-  - id: CKV_AWS_18
+  - id: CKV_AWS_145
     tool: checkov
-    title: Ensure the S3 bucket has access logging enabled
-    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    title: Ensure that S3 buckets are encrypted with KMS by default
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state_logs, the state bucket's access-log bucket)
     reason: >-
-      Server access logging needs a second, separately secured log bucket for a bucket that only two
-      OIDC roles and Jay's admin session can reach. Changes to the state are already traceable:
-      versioning keeps every state write, each role session is in CloudTrail (AssumeRoleWithWebIdentity
-      plus the bucket-level management events), and the apply job's change set is in the GitHub
-      Actions log. Revisit if more than one AWS account or team writes state.
+      S3 server access log delivery does not support SSE-KMS on the target bucket, so the log bucket
+      uses SSE-S3 (AES-256). It holds request metadata only (requester, key, time), never state
+      contents. The state bucket itself is SSE-KMS with a dedicated key and denies any other
+      encryption.
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
   - id: CKV2_AWS_62
     tool: checkov
     title: Ensure S3 buckets should have event notifications enabled
-    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state and its access-log bucket aws_s3_bucket.state_logs)
     reason: >-
-      Nothing consumes events from the state bucket: writes happen only from the Terraform workflow
-      (logged in GitHub Actions) or Jay's local runs. An SNS/EventBridge target with no subscriber
+      Nothing consumes events from the state or log buckets: state writes happen only from the
+      Terraform workflow (logged in GitHub Actions) or Jay's local runs, and access logging records
+      each request. An SNS/EventBridge target with no subscriber
       adds cost and surface without detection value.
     owner: "@AlexJelani"
     expires: "2027-06-30"
@@ -99,7 +99,7 @@ exceptions:
   - id: CKV_AWS_144
     tool: checkov
     title: Ensure that S3 bucket has cross-region replication enabled
-    scope: terraform/state-backend/main.tf (aws_s3_bucket.state, the only S3 bucket in this repo)
+    scope: terraform/state-backend/main.tf (aws_s3_bucket.state and its access-log bucket aws_s3_bucket.state_logs)
     reason: >-
       Single-region portfolio project (us-east-1 only, CLAUDE.md). Versioning with a 90-day
       noncurrent-version window covers rollback, and state can be rebuilt from AWS with import

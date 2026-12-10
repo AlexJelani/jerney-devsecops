@@ -21,3 +21,9 @@ variable "noncurrent_version_days" {
   type        = number
   default     = 90
 }
+
+variable "access_log_days" {
+  description = "Days to keep S3 server access logs for the state bucket."
+  type        = number
+  default     = 365
+}
