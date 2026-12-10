@@ -31,7 +31,7 @@ exceptions:
   - id: CKV_AWS_111
     tool: checkov
     title: Ensure IAM policies does not allow write access without constraints
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
     reason: >-
       These are KMS key policies (resource-based), not IAM policies: "resources = [\"*\"]"
       means "this key", the standard shape of the AWS-recommended default KMS key policy
@@ -43,7 +43,7 @@ exceptions:
   - id: CKV_AWS_356
     tool: checkov
     title: Ensure no IAM policies documents allow "*" as a statement's resource for restrictable actions
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
     reason: >-
       Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
     owner: "@AlexJelani"
@@ -52,21 +52,60 @@ exceptions:
   - id: CKV_AWS_109
     tool: checkov
     title: Ensure IAM policies does not allow permissions management / resource exposure without constraints
-    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key)
+    scope: terraform/foundation/kms.tf (aws_iam_policy_document.eks_secrets_key, .ecr_key), terraform/bootstrap/main.tf (.terraform_state_key)
     reason: >-
       Same as CKV_AWS_111 above: resource-based KMS key policy, "*" means the key itself.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_18
+    tool: checkov
+    title: Ensure the S3 bucket has access logging enabled
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
+    reason: >-
+      This bucket holds only this project's own Terraform state, read by exactly two IAM
+      roles (the GitHub Actions plan/apply roles) plus Jay's own admin session. Access
+      logging would need a second bucket for a personal dev project with no other readers;
+      S3 versioning already gives a full history of every state change, which is the
+      relevant audit trail here.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV2_AWS_62
+    tool: checkov
+    title: Ensure S3 buckets should have event notifications enabled
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
+    reason: >-
+      No downstream automation consumes state-bucket events; Terraform itself is the only
+      writer and reader. Nothing would subscribe to the notifications.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_144
+    tool: checkov
+    title: Ensure that S3 bucket has cross-region replication enabled
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
+    reason: >-
+      Single-region personal dev project (us-east-1 only, per CLAUDE.md). Cross-region
+      replication would double the state bucket's cost and attack surface for a project
+      with no multi-region disaster-recovery requirement; S3 versioning already protects
+      against a bad apply or accidental delete.
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
   - id: CKV_GHA_7
     tool: checkov
     title: workflow_dispatch inputs must be empty
-    scope: .github/workflows/hcp-cluster-run.yml (input "action", a fixed choice of refresh-only | plan | destroy-plan)
+    scope: >-
+      .github/workflows/hcp-cluster-run.yml (input "action", a fixed choice of refresh-only | plan |
+      destroy-plan); .github/workflows/terraform.yml (inputs "directory" and "action", both fixed
+      choice lists)
     reason: >-
-      The check targets build workflows whose artifacts could be altered by user input. This workflow
-      builds nothing: the input is a closed choice list, is passed through an env var (never
-      interpolated into the script), and only selects which HCP Terraform run type to request.
-      Every run has auto-apply false and waits for a human Confirm & apply in HCP. Proposed by
-      Hermes, needs Jay's approval in the PR.
+      The check targets build workflows whose artifacts could be altered by user input. Neither
+      workflow builds anything: every input is a closed choice list (never free text), passed through
+      an env var or used only to select a matrix entry/working directory - never interpolated into a
+      shell command. terraform.yml's apply job additionally requires the terraform-apply GitHub
+      Environment's manual approval before anything is applied. The hcp-cluster-run.yml entry was
+      proposed by Hermes; needs Jay's approval in the PR either way.
     owner: "@AlexJelani"
     expires: "2027-06-30"

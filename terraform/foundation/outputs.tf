@@ -4,8 +4,18 @@ output "github_actions_role_arn" {
 }
 
 output "hcp_terraform_role_arn" {
-  description = "Role HCP Terraform assumes via OIDC. Set as TFC_AWS_RUN_ROLE_ARN on each workspace."
+  description = "Role HCP Terraform assumes via OIDC. Set as TFC_AWS_RUN_ROLE_ARN on each workspace. Kept only until the S3 backend migration is verified; remove once HCP is no longer used."
   value       = aws_iam_role.hcp_terraform.arn
+}
+
+output "github_actions_tf_plan_role_arn" {
+  description = "Role the Terraform plan job assumes via OIDC. Set as repo variable AWS_TF_PLAN_ROLE_ARN."
+  value       = aws_iam_role.github_actions_tf_plan.arn
+}
+
+output "github_actions_tf_apply_role_arn" {
+  description = "Role the Terraform apply job assumes via OIDC (only inside the terraform-apply GitHub Environment). Set as repo variable AWS_TF_APPLY_ROLE_ARN."
+  value       = aws_iam_role.github_actions_tf_apply.arn
 }
 
 output "ecr_repository_urls" {

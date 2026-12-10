@@ -1,18 +1,52 @@
 # Terraform (Phase 3)
 
-All AWS infrastructure for this project is code, run from [HCP Terraform](https://app.terraform.io),
-with no long-lived AWS access keys anywhere. Two workspaces, both under the `alexander-tech-inc`
-org's Default Project (`prj-HbjMj3Qbgcj5DnYG`):
+All AWS infrastructure for this project is code, with no long-lived AWS access keys anywhere.
+State lives in **S3 + DynamoDB** (`terraform/bootstrap`), and plans/applies run as **GitHub
+Actions** jobs via OIDC (`.github/workflows/terraform.yml`) - moved off HCP Terraform in
+December 2026 after HashiCorp's own HCP Terraform environment had a security incident (see
+`docs/runbooks/`). Three directories:
 
-| Workspace | Directory | Lifecycle | Holds |
-| --- | --- | --- | --- |
-| `jerney-foundation` | `terraform/foundation` | Stays up | OIDC roles (GitHub Actions, HCP Terraform), ECR repos, KMS keys, the Snyk token SSM parameter |
-| `jerney-cluster` | `terraform/cluster` | Destroyed after each working session | VPC, one NAT gateway, EKS Auto Mode cluster |
+| Directory | Lifecycle | Holds |
+| --- | --- | --- |
+| `terraform/bootstrap` | Applied once, locally, never again | The S3 state bucket and DynamoDB lock table that the other two use |
+| `terraform/foundation` | Stays up | OIDC roles (GitHub Actions supply-chain + Terraform plan/apply), ECR repos, KMS keys, the Snyk token SSM parameter |
+| `terraform/cluster` | Destroyed after each working session | VPC, one NAT gateway, EKS Auto Mode cluster |
 
-Both are **VCS-driven** workspaces linked to this repo and branch, with **manual apply**: every
-run stops for a human to read the plan before anything is created, changed or destroyed.
+`foundation` and `cluster` apply only from the `terraform-apply` GitHub Environment, which has
+Jay set as a required reviewer in repo Settings > Environments - every apply stops there for a
+human to read the plan (shown in the job summary) before anything is created, changed or
+destroyed.
 
 ## One-time setup (Jay)
+
+1. **Bootstrap the state backend** (local, your own AWS session - this is the one Terraform
+   directory with no remote backend, since it creates the thing the others store state in):
+   ```bash
+   cd terraform/bootstrap && terraform init && terraform plan   # review with Claude first
+   terraform apply                                              # your `dev` AWS profile
+   terraform output state_bucket_name                            # note both outputs
+   terraform output lock_table_name
+   ```
+   Back up `terraform/bootstrap/terraform.tfstate` somewhere outside the repo - it's the only
+   record of the bucket/table (this directory has no remote backend by design).
+2. For `foundation` and `cluster`, copy `backend.hcl.example` to `backend.hcl` (gitignored) in
+   each directory and fill in the two outputs above, then:
+   ```bash
+   cd terraform/foundation && terraform init -backend-config=backend.hcl
+   ```
+3. **Bootstrap the OIDC trust**, same reasoning as before: `foundation` creates the IAM roles
+   GitHub Actions itself will use for every later Terraform run, so its first apply can't use
+   them yet - run it with your own Identity Center session (`terraform plan` then `terraform
+   apply` from your Mac).
+4. In repo Settings > Secrets and variables > Actions > Variables, set:
+   - `AWS_TF_PLAN_ROLE_ARN` = `github_actions_tf_plan_role_arn` output
+   - `AWS_TF_APPLY_ROLE_ARN` = `github_actions_tf_apply_role_arn` output
+   - `TF_STATE_BUCKET` = the bootstrap `state_bucket_name` output
+   - `TF_STATE_LOCK_TABLE` = the bootstrap `lock_table_name` output
+5. In repo Settings > Environments, create `terraform-apply` with Jay as a required reviewer.
+6. Repeat step 2's `terraform init -backend-config=backend.hcl` for `terraform/cluster`.
+
+### Old setup (HCP Terraform, retired)
 
 1. In HCP Terraform, create both workspaces under Default Project, pointed at this repo and the
    working directories above. Manual apply, not auto-apply.
@@ -72,17 +106,21 @@ inbound security group rule, about $0.004/hour, destroyed with the rest of the c
 
 ## Teardown
 
-At the end of each working session:
-```bash
-cd terraform/cluster && terraform plan -destroy   # or trigger it from the HCP Terraform UI
-```
-Read the destroy plan, then apply it. `jerney-foundation` (OIDC roles, ECR, KMS, SSM) stays up
-between sessions — it holds nothing that costs money while idle.
+At the end of each working session, run the `Terraform (foundation / cluster)` workflow from the
+Actions tab (`workflow_dispatch`): directory `cluster`, action `destroy`. It still stops at the
+`terraform-apply` Environment for Jay's approval and shows the destroy plan in the job summary
+before anything is torn down. `foundation` (OIDC roles, ECR, KMS, SSM) stays up between sessions —
+it holds nothing that costs money while idle.
 
 ## Checkov exceptions in this phase
 
 See `security/exceptions.yaml`. `CKV_TF_1` (module source should be a commit hash) is excepted for
 the `terraform-aws-modules/*` registry sources, pinned instead by `~>` plus the committed
-`.terraform.lock.hcl`. Three IAM-policy checks on the KMS key policies in
-`foundation/kms.tf` are excepted because they're resource-based key policies, where `*` means
-"this key", not an identity-based policy granting access to every resource.
+`.terraform.lock.hcl`. IAM-policy checks on the KMS key policies in `foundation/kms.tf` and
+`bootstrap/main.tf` are excepted because they're resource-based key policies, where `*` means
+"this key", not an identity-based policy granting access to every resource. A few S3 checks on the
+state bucket (access logging, event notifications, cross-region replication) are excepted as
+overkill for a single-region personal project with no other readers; versioning already covers
+the realistic failure modes. `CKV_GHA_7` (workflow_dispatch inputs) is excepted for both
+`hcp-cluster-run.yml` and `terraform.yml`, whose inputs are closed choice lists, never interpolated
+into a shell command.
