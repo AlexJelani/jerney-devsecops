@@ -26,9 +26,10 @@ resource "aws_s3_bucket_versioning" "terraform_state" {
   }
 }
 
-# Server access logging target for the state bucket. A separate bucket, not
-# self-logging, because a bucket can't log to itself and this one's own logs don't
-# need the same lifecycle/locking as the state they describe.
+# Server access logging target for the state bucket. A separate bucket (not the
+# state bucket itself) so its own lifecycle/retention can differ from the state it
+# describes; it logs to itself (AWS supports a bucket as its own logging target) so
+# there's no third bucket just to satisfy the same access-logging check recursively.
 resource "aws_s3_bucket" "terraform_state_logs" {
   bucket = "${var.project}-terraform-state-logs-${random_id.state_bucket_suffix.hex}"
 }
@@ -83,6 +84,35 @@ resource "aws_s3_bucket_logging" "terraform_state" {
   bucket        = aws_s3_bucket.terraform_state.id
   target_bucket = aws_s3_bucket.terraform_state_logs.id
   target_prefix = "state-bucket-access-logs/"
+}
+
+resource "aws_s3_bucket_logging" "terraform_state_logs" {
+  bucket        = aws_s3_bucket.terraform_state_logs.id
+  target_bucket = aws_s3_bucket.terraform_state_logs.id
+  target_prefix = "self-access-logs/"
+}
+
+data "aws_iam_policy_document" "terraform_state_logs_bucket_policy" {
+  statement {
+    sid    = "DenyInsecureTransport"
+    effect = "Deny"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.terraform_state_logs.arn, "${aws_s3_bucket.terraform_state_logs.arn}/*"]
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+  policy = data.aws_iam_policy_document.terraform_state_logs_bucket_policy.json
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" {
