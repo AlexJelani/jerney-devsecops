@@ -100,7 +100,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: write # push the bot's own bot/image-tags-* branch (never main)
+      pull-requests: write # open the tag-update PR and enable auto-merge on it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,17 +117,42 @@ jobs:
           done
           grep -q "newTag: ${GITHUB_SHA}" k8s/kustomization.yaml
 
-      - name: Commit and push
+      # main is protected, so the bot never pushes to it. It pushes its own branch and
+      # opens a PR that auto-merges once the required checks pass. Safe to re-run: the
+      # bot branch is force-updated and an existing PR is reused, not duplicated.
+      - name: Commit, push bot branch and open PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          git config user.name "jerney-bot"
-          git config user.email "jerney-bot@users.noreply.github.com"
           if git diff --quiet -- k8s/kustomization.yaml; then
             echo "No image tag change; nothing to commit."
             exit 0
           fi
+          BRANCH="bot/image-tags-${GITHUB_SHA}"
+
+          # A re-run after this commit's PR already merged has nothing left to do.
+          if [ -n "$(gh pr list --head "$BRANCH" --base main --state merged --json number --jq '.[0].number')" ]; then
+            echo "PR for ${BRANCH} already merged; nothing to do."
+            exit 0
+          fi
+
+          git config user.name "jerney-bot"
+          git config user.email "jerney-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
           git add k8s/kustomization.yaml
-          git commit -m "Update image tags to ${GITHUB_SHA} [skip ci]"
-          # main may have moved since this run started (another merge, or a re-run of an
-          # older run), so replay the tag commit on top of the latest main before pushing.
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git commit -m "Update image tags to ${GITHUB_SHA}"
+          # Explicit refspec: the force only ever applies to the bot's own branch.
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+          PR_NUMBER="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number')"
+          if [ -z "$PR_NUMBER" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "Update image tags to ${GITHUB_SHA}" \
+              --body "Automated image tag update for commit ${GITHUB_SHA}. It auto-merges once the required checks pass."
+          else
+            echo "PR #${PR_NUMBER} for ${BRANCH} already open; branch updated."
+          fi
+          gh pr merge "$BRANCH" --auto --squash
