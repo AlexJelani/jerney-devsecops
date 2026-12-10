@@ -26,6 +26,65 @@ resource "aws_s3_bucket_versioning" "terraform_state" {
   }
 }
 
+# Server access logging target for the state bucket. A separate bucket, not
+# self-logging, because a bucket can't log to itself and this one's own logs don't
+# need the same lifecycle/locking as the state they describe.
+resource "aws_s3_bucket" "terraform_state_logs" {
+  bucket = "${var.project}-terraform-state-logs-${random_id.state_bucket_suffix.hex}"
+}
+
+resource "aws_s3_bucket_ownership_controls" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256" # SSE-KMS would need extra grants for the log delivery service
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "terraform_state_logs" {
+  bucket                  = aws_s3_bucket.terraform_state_logs.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+  rule {
+    id     = "expire-old-logs"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 180
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
+resource "aws_s3_bucket_logging" "terraform_state" {
+  bucket        = aws_s3_bucket.terraform_state.id
+  target_bucket = aws_s3_bucket.terraform_state_logs.id
+  target_prefix = "state-bucket-access-logs/"
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" {
   bucket = aws_s3_bucket.terraform_state.id
   rule {

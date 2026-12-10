@@ -58,38 +58,41 @@ exceptions:
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
-  - id: CKV_AWS_18
-    tool: checkov
-    title: Ensure the S3 bucket has access logging enabled
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
-    reason: >-
-      This bucket holds only this project's own Terraform state, read by exactly two IAM
-      roles (the GitHub Actions plan/apply roles) plus Jay's own admin session. Access
-      logging would need a second bucket for a personal dev project with no other readers;
-      S3 versioning already gives a full history of every state change, which is the
-      relevant audit trail here.
-    owner: "@AlexJelani"
-    expires: "2027-06-30"
-
   - id: CKV2_AWS_62
     tool: checkov
     title: Ensure S3 buckets should have event notifications enabled
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state, .terraform_state_logs)
     reason: >-
-      No downstream automation consumes state-bucket events; Terraform itself is the only
-      writer and reader. Nothing would subscribe to the notifications.
+      No downstream automation consumes state-bucket or log-bucket events; Terraform itself
+      is the only writer and reader of the state bucket, and nothing reads the logs bucket
+      except Jay, by hand, if he's investigating something. Nothing would subscribe to the
+      notifications.
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
   - id: CKV_AWS_144
     tool: checkov
     title: Ensure that S3 bucket has cross-region replication enabled
-    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state)
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state, .terraform_state_logs)
     reason: >-
       Single-region personal dev project (us-east-1 only, per CLAUDE.md). Cross-region
-      replication would double the state bucket's cost and attack surface for a project
-      with no multi-region disaster-recovery requirement; S3 versioning already protects
-      against a bad apply or accidental delete.
+      replication would double the state bucket's (and its log bucket's) cost and attack
+      surface for a project with no multi-region disaster-recovery requirement; S3
+      versioning already protects against a bad apply or accidental delete.
+    owner: "@AlexJelani"
+    expires: "2027-06-30"
+
+  - id: CKV_AWS_145
+    tool: checkov
+    title: Ensure that S3 buckets are encrypted with KMS by default
+    scope: terraform/bootstrap/main.tf (aws_s3_bucket.terraform_state_logs)
+    reason: >-
+      This is the *logging target* bucket for the state bucket (which is itself
+      KMS-encrypted, see aws_kms_key.terraform_state). It uses SSE-S3 (AES256) instead of
+      SSE-KMS because S3's server access logging delivery service does not support writing
+      to a KMS-encrypted destination bucket without extra key-policy grants; the log
+      objects themselves (request metadata, not state contents) don't carry the same
+      sensitivity as the state bucket's own data.
     owner: "@AlexJelani"
     expires: "2027-06-30"
 
