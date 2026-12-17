@@ -1,0 +1,25 @@
+# Argo CD Application for the jerney app (the manifests in k8s/).
+# Apply after Argo CD is installed (see k8s/argocd/README.md).
+#
+# Two things are deliberately NOT in this file:
+#  - The ECR registry. This repo is public and the registry contains the AWS account ID.
+#    The kustomize image override is set on the cluster, from outside git, with the
+#    command in k8s/argocd/README.md.
+#  - Automated sync. The first sync is manual, because the DB credentials Secret
+#    (k8s/README.md, step 2) must exist before the backend and Postgres can start.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jerney
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AlexJelani/jerney-devsecops.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jerney
