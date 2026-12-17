@@ -21,15 +21,27 @@ spec:
       port: 5432
       targetPort: postgres
 ---
+# Postgres needs a passwd and group entry for the UID it runs as (initdb fails with
+# "could not look up effective user ID" otherwise). The image only has uid 70, so these
+# files add a uid 10070 entry for it. Mounted over /etc/passwd and /etc/group (read-only).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jerney-db-passwd
+  namespace: jerney
+data:
+  passwd: |
+    root:x:0:0:root:/root:/bin/sh
+    postgres:x:10070:10070:PostgreSQL:/var/lib/postgresql:/bin/sh
+  group: |
+    root:x:0:
+    postgres:x:10070:
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: jerney-db
   namespace: jerney
-  annotations:
-    # The official postgres image owns its data directory as uid 70;
-    # the container is still non-root with no capabilities.
-    checkov.io/skip1: CKV_K8S_40=Postgres image requires its built-in uid 70
   labels:
     app: jerney-db
     app.kubernetes.io/part-of: jerney
@@ -49,9 +61,9 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 70          # postgres user in the alpine image
-        runAsGroup: 70
-        fsGroup: 70
+        runAsUser: 10070       # above 10000 (CKV_K8S_40); entry added by the jerney-db-passwd ConfigMap
+        runAsGroup: 10070
+        fsGroup: 10070
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -100,7 +112,18 @@ spec:
             - name: db-password
               mountPath: /run/secrets/db
               readOnly: true
+            - name: passwd
+              mountPath: /etc/passwd
+              subPath: passwd
+              readOnly: true
+            - name: passwd
+              mountPath: /etc/group
+              subPath: group
+              readOnly: true
       volumes:
+        - name: passwd
+          configMap:
+            name: jerney-db-passwd
         - name: db-password
           secret:
             secretName: jerney-db-credentials
