@@ -39,3 +39,9 @@ variable "jay_iam_principal_arn" {
   EOT
   type        = string
 }
+
+variable "state_bucket_name" {
+  description = "This account's Terraform state bucket, where the foundation root's state is read from."
+  type        = string
+  default     = "jerney-devsecops-tfstate"
+}

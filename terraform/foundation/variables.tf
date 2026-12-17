@@ -26,3 +26,15 @@ variable "github_oidc_sub_prefix" {
   type        = string
   default     = "repo:AlexJelani@94719282/jerney-devsecops@1484618161"
 }
+
+variable "state_bucket_name" {
+  description = "This account's Terraform state bucket (terraform/state-backend). S3 names are global, so each account has its own."
+  type        = string
+  default     = "jerney-devsecops-tfstate"
+}
+
+variable "apply_environment" {
+  description = "GitHub environment whose jobs may assume the apply role: terraform-apply (dev) or terraform-apply-prod (prod)."
+  type        = string
+  default     = "terraform-apply"
+}

@@ -18,7 +18,7 @@ data "terraform_remote_state" "state_backend" {
   backend = "s3"
 
   config = {
-    bucket = "jerney-devsecops-tfstate"
+    bucket = var.state_bucket_name
     key    = "state-backend/terraform.tfstate"
     region = "us-east-1"
   }
@@ -168,19 +168,20 @@ data "aws_iam_policy_document" "terraform_apply_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Only jobs in the "terraform-apply" environment. The environment's protection rules
-    # (main only, required reviewer) are what make this an approval gate.
+    # Only jobs in this account's apply environment ("terraform-apply" in dev,
+    # "terraform-apply-prod" in prod). The environment's protection rules (main only,
+    # required reviewer) are what make this an approval gate.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${var.github_oidc_sub_prefix}:environment:terraform-apply"]
+      values   = ["${var.github_oidc_sub_prefix}:environment:${var.apply_environment}"]
     }
   }
 }
 
 resource "aws_iam_role" "terraform_apply" {
   name                 = "${var.project}-tf-apply"
-  description          = "Terraform applies from GitHub Actions (terraform-apply environment only)"
+  description          = "Terraform applies from GitHub Actions (${var.apply_environment} environment only)"
   assume_role_policy   = data.aws_iam_policy_document.terraform_apply_trust.json
   max_session_duration = 3600
 }

@@ -15,7 +15,7 @@ data "terraform_remote_state" "foundation" {
   backend = "s3"
 
   config = {
-    bucket = "jerney-devsecops-tfstate"
+    bucket = var.state_bucket_name
     key    = "foundation/terraform.tfstate"
     region = "us-east-1"
   }

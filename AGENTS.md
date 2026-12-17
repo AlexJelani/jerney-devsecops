@@ -25,7 +25,7 @@ is shared between them.
 
 ## Current state
 
-_Last updated 2026-12-10 04:55 UTC by Claude Code._
+_Last updated 2026-12-17 06:30 UTC by Claude Code._
 
 | Area | State |
 | --- | --- |
@@ -34,6 +34,7 @@ _Last updated 2026-12-10 04:55 UTC by Claude Code._
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
 | Cluster (`terraform/cluster`) | Destroyed (no EKS, VPC or NAT running). Plan shows 58 to add. Bring it up with the workflow's `apply`, which waits for Jay. |
+| Accounts | Two Identity Center accounts, shared with Jay's other projects: DEVELOPMENT (all work, agents read-only) and PRODUCTION (promotions only, by hand, approved in `terraform-apply-prod`). PRODUCTION is not bootstrapped yet. See `terraform/README.md`, "Two accounts". |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
 ## How to run Terraform
@@ -58,11 +59,14 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
 | #43 Remove `terraform/foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` | Any agent | Follow-up PR after the foundation apply |
 | Phase 5: Argo CD | Next | After the cluster is back |
+| Bootstrap PRODUCTION: state bucket, foundation, `terraform-apply-prod` environment and `_PROD` secrets | Jay | Steps in `terraform/README.md`, "Bootstrapping PRODUCTION". Needs temporary admin in prod |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-17, Claude Code: workflow and roots take a dev/prod target (defaults unchanged for
+  dev); prod bootstrap steps documented (this PR).
 - 2026-12-10, Claude Code: HCP incident response (CloudTrail review clean, dormant admin role
   deleted, HCP role blocked); Terraform moved to S3 + GitHub Actions (#36); state bucket, foundation
   import and CI roles applied; `terraform-apply` environment and secrets set; plans green (#42).

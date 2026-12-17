@@ -17,7 +17,15 @@ name: Terraform
 # The apply job re-plans and refuses to apply if its plan differs from the one Jay
 # approved.
 #
-# terraform/state-backend is never run here: it's applied locally by Jay only.
+# Two AWS accounts (Identity Center): DEVELOPMENT and PRODUCTION. Pull requests and pushes
+# always target dev. Prod runs only by hand (Run workflow, target "prod"), use prod's own
+# roles and state bucket, and wait for approval in the "terraform-apply-prod" environment.
+#
+#   target  plan role secret        apply role secret        apply environment      state bucket
+#   dev     TF_PLAN_ROLE_ARN        TF_APPLY_ROLE_ARN        terraform-apply        jerney-devsecops-tfstate
+#   prod    TF_PLAN_ROLE_ARN_PROD   TF_APPLY_ROLE_ARN_PROD   terraform-apply-prod   jerney-devsecops-tfstate-prod
+#
+# terraform/state-backend is never run here: it's applied locally by Jay only, once per account.
 
 on:
   pull_request:
@@ -32,6 +40,14 @@ on:
       - "terraform/foundation/**"
   workflow_dispatch:
     inputs:
+      target:
+        description: "Which AWS account"
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - prod
       stack:
         description: "Which root"
         required: true
@@ -53,7 +69,7 @@ permissions:
 
 concurrency:
   # One run per root at a time; never cancel a run that may be mid-apply.
-  group: terraform-${{ github.event_name == 'workflow_dispatch' && inputs.stack || github.ref }}
+  group: terraform-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}', inputs.target, inputs.stack) || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -61,8 +77,12 @@ env:
   AWS_REGION: us-east-1
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
-  # The cluster root's EKS admin access entry (Jay's Identity Center role ARN).
-  TF_VAR_jay_iam_principal_arn: ${{ vars.EKS_ADMIN_PRINCIPAL_ARN }}
+  # Per account: pull requests and pushes are always dev.
+  TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'dev' }}
+  # The cluster root's EKS admin access entry (Jay's Identity Center role ARN in that account).
+  TF_VAR_jay_iam_principal_arn: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'prod') && vars.EKS_ADMIN_PRINCIPAL_ARN_PROD || vars.EKS_ADMIN_PRINCIPAL_ARN }}
+  TF_VAR_state_bucket_name: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'prod') && 'jerney-devsecops-tfstate-prod' || 'jerney-devsecops-tfstate' }}
+  TF_VAR_apply_environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'prod') && 'terraform-apply-prod' || 'terraform-apply' }}
 
 jobs:
   setup:
@@ -89,7 +109,7 @@ jobs:
           echo "action=${action}" >> "$GITHUB_OUTPUT"
 
   plan:
-    name: Plan (${{ matrix.stack }})
+    name: Plan (${{ matrix.stack }}, ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'dev' }})
     needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -112,7 +132,7 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ secrets.TF_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ env.TARGET == 'prod' && secrets.TF_PLAN_ROLE_ARN_PROD || secrets.TF_PLAN_ROLE_ARN }}
           role-session-name: tf-plan-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
@@ -122,7 +142,8 @@ jobs:
           terraform_wrapper: false
 
       - name: Init
-        run: terraform init -lockfile=readonly
+        # The backend block names dev's bucket; prod points at its own.
+        run: terraform init -lockfile=readonly -backend-config="bucket=${TF_VAR_state_bucket_name}"
 
       - name: Format and validate
         run: |
@@ -151,7 +172,7 @@ jobs:
           digest="$(sha256sum changes.txt | cut -c1-16)"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           {
-            echo "### ${STACK}: $(wc -l < changes.txt | tr -d ' ') resource change(s), digest \`${digest}\`"
+            echo "### ${STACK} (${TARGET}): $(wc -l < changes.txt | tr -d ' ') resource change(s), digest \`${digest}\`"
             echo
             if [ -s changes.txt ]; then
               echo '```'
@@ -171,7 +192,7 @@ jobs:
     timeout-minutes: 60
     # Required reviewer + main-only deployment branch rule live on this environment,
     # and the apply role trusts only this environment's OIDC subject.
-    environment: terraform-apply
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'prod') && 'terraform-apply-prod' || 'terraform-apply' }}
     permissions:
       contents: read
       id-token: write
@@ -189,7 +210,7 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ secrets.TF_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ env.TARGET == 'prod' && secrets.TF_APPLY_ROLE_ARN_PROD || secrets.TF_APPLY_ROLE_ARN }}
           role-session-name: tf-apply-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
@@ -199,7 +220,8 @@ jobs:
           terraform_wrapper: false
 
       - name: Init
-        run: terraform init -lockfile=readonly
+        # The backend block names dev's bucket; prod points at its own.
+        run: terraform init -lockfile=readonly -backend-config="bucket=${TF_VAR_state_bucket_name}"
 
       - name: Re-plan and check it matches the approved plan
         run: |

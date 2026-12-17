@@ -97,6 +97,79 @@ aws ssm put-parameter --profile dev --region us-east-1 --name /devsecops/snyk-to
   --value "$SNYK" --query Version --output text && unset SNYK
 ```
 
+## Two accounts: DEVELOPMENT and PRODUCTION
+
+The AWS organization has two workload accounts, reached through IAM Identity Center. They are
+shared by all of Jay's cloud, DevSecOps and SRE projects, not only Jerney.
+
+| Account | ID | Jay's roles | What runs there |
+| --- | --- | --- | --- |
+| DEVELOPMENT | 084847996020 | `ReadOnlyAccess` (everyday), `AdministratorAccess` (changes) | Everything first: pull request plans, applies from `main`, the cluster for each working session |
+| PRODUCTION | 478043880425 | `ReadOnlyAccess` only | Promotions, run by hand from the workflow and approved in `terraform-apply-prod` |
+
+Agents (Hermes, the AWS MCP connector) stay read-only and in DEVELOPMENT.
+
+Local profiles (`~/.aws/config`, no keys): `dev-read`, `dev-admin` and `prod-read`, all through
+one `sso-session`. Older commands in this file use `--profile dev`, which is `dev-admin`.
+
+### How a change reaches prod
+
+1. Pull request: plans against **dev** (read-only plan role). Merge: applies `foundation` to dev
+   after approval in `terraform-apply`.
+2. Test in dev.
+3. Actions → Terraform → Run workflow → target **prod**, same stack, `plan` and then `apply`.
+   The run uses prod's own roles and state bucket and waits for approval in
+   `terraform-apply-prod`. Nobody changes prod by hand.
+
+Everything that differs between the accounts is a variable whose default is dev's value, so dev
+runs are unchanged:
+
+| Setting | dev | prod |
+| --- | --- | --- |
+| State bucket (`state_bucket_name`, backend `bucket`) | `jerney-devsecops-tfstate` | `jerney-devsecops-tfstate-prod` (S3 names are global) |
+| Apply environment (`apply_environment`) | `terraform-apply` | `terraform-apply-prod` |
+| Plan / apply role secrets | `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN` | `TF_PLAN_ROLE_ARN_PROD`, `TF_APPLY_ROLE_ARN_PROD` |
+| EKS admin variable | `EKS_ADMIN_PRINCIPAL_ARN` | `EKS_ADMIN_PRINCIPAL_ARN_PROD` |
+
+### Bootstrapping PRODUCTION (once, by Jay)
+
+The plan and apply roles are created by `foundation` itself, so its first prod apply runs
+locally. This needs admin in PRODUCTION for about an hour: assign yourself
+`AdministratorAccess` on PRODUCTION in Identity Center, add a `prod-admin` profile, and remove
+the assignment when step 3 is done. Plan first and read the plan before each apply (CLAUDE.md).
+
+1. **State bucket** (same steps as dev's, with prod's bucket name):
+   ```bash
+   cd terraform/state-backend
+   printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf   # git-ignored
+   export AWS_PROFILE=prod-admin
+   terraform init -reconfigure
+   terraform plan  -var state_bucket_name=jerney-devsecops-tfstate-prod     # review, then:
+   terraform apply -var state_bucket_name=jerney-devsecops-tfstate-prod
+   rm backend_override.tf
+   terraform init -migrate-state -backend-config="bucket=jerney-devsecops-tfstate-prod"
+   rm -f terraform.tfstate terraform.tfstate.backup
+   ```
+2. **Foundation** (prod's OIDC provider, ECR, KMS and its own plan/apply roles):
+   ```bash
+   cd ../foundation
+   terraform init -reconfigure -backend-config="bucket=jerney-devsecops-tfstate-prod"
+   terraform plan  -var state_bucket_name=jerney-devsecops-tfstate-prod -var apply_environment=terraform-apply-prod
+   terraform apply -var state_bucket_name=jerney-devsecops-tfstate-prod -var apply_environment=terraform-apply-prod
+   terraform output    # terraform_plan_role_arn, terraform_apply_role_arn
+   ```
+   `foundation/imports.tf` adopts resources that already existed in dev. In prod nothing exists
+   yet: if the plan shows an import it can't find, comment that block out locally for this run
+   (don't commit it) and say so in the PR that removes `imports.tf` (#43).
+3. **GitHub** (repo settings):
+   - Environment `terraform-apply-prod`: required reviewer `@AlexJelani`, deployment branches
+     limited to `main`.
+   - Secrets `TF_PLAN_ROLE_ARN_PROD` and `TF_APPLY_ROLE_ARN_PROD` (the outputs above).
+   - Variable `EKS_ADMIN_PRINCIPAL_ARN_PROD`: your Identity Center role ARN in prod, from
+     `aws iam list-roles --query "Roles[?contains(RoleName,'AWSReservedSSO')].Arn" --profile prod-read`.
+4. Remove your `AdministratorAccess` assignment on PRODUCTION. From here on, prod changes go
+   through the workflow.
+
 ## kubectl access: the SSM tunnel host
 
 The cluster's API endpoint is **private only** (no public EKS endpoint — CLAUDE.md safe mode), so
