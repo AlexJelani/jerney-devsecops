@@ -14,6 +14,6 @@ resources:
 # time, so the AWS account ID never lands in this public repo.
 images:
   - name: ghcr.io/alexjelani/jerney-backend
-    newTag: 1b4422ac1906405c75328e9f91ff5cb6103161f4
+    newTag: 006168d55676eb3879b9662b49a8fc992af313e2
   - name: ghcr.io/alexjelani/jerney-frontend
-    newTag: 1b4422ac1906405c75328e9f91ff5cb6103161f4
+    newTag: 006168d55676eb3879b9662b49a8fc992af313e2
