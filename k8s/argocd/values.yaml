@@ -1,0 +1,23 @@
+# Argo CD values for the jerney-dev cluster.
+# Chart: argo/argo-cd 10.20.12 (Argo CD v3.6.6). Install and access: see k8s/argocd/README.md.
+#
+# Access is port-forward only: the server is ClusterIP, no Ingress, no LoadBalancer.
+# Images are pinned by tag and sha256 digest. Dex (SSO) is off: the admin login is the
+# only login, so there is no ghcr.io image to pin.
+
+global:
+  image:
+    tag: "v3.6.6@sha256:f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc"
+
+redis:
+  image:
+    tag: "8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
+
+dex:
+  enabled: false
+
+server:
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false

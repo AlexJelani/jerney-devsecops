@@ -29,7 +29,7 @@ _Last updated 2026-12-10 04:55 UTC by Claude Code._
 
 | Area | State |
 | --- | --- |
-| Phases | 0–4 done; 5 (Kubernetes and GitOps) manifests merged, Argo CD next. See the README table. |
+| Phases | 0–4 done; 5 (Kubernetes and GitOps) manifests merged. Argo CD manifests in `k8s/argocd/` (PR on `feature/argocd`), install from Jay's Mac. Cluster `jerney-dev` is up (apply verified in the EKS console, 2026-12-17). See the README table. |
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
@@ -57,12 +57,14 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #40 Revoke HCP tokens: Jay's personal token and the `TF_API_TOKEN` secret; delete the `hcp-runs` environment and both HCP workspaces | Jay | Once HCP Terraform is back online |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
 | #43 Remove `terraform/foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` | Any agent | Follow-up PR after the foundation apply |
-| Phase 5: Argo CD | Next | After the cluster is back |
+| Phase 5: Argo CD install | Jay | Manifests in the Argo CD PR. Run `k8s/argocd/README.md` from Jay's Mac (tunnel, helm install, first sync after the DB Secret exists) |
+| Phase 5: P5-a Checkov Postgres UID fix, screenshots, destroy | Next agent / Jay | Destroy the cluster the same day (Jay approves) |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-17, Hermes (Coder): Argo CD manifests on `feature/argocd` (chart 10.20.12, Argo CD v3.6.6, digests pinned, ClusterIP, no Ingress, Dex off, no registry in git). Cluster apply run 49999552353 succeeded; verified in the EKS console. Argo CD not installed; nothing run against the cluster.
 - 2026-12-10, Claude Code: HCP incident response (CloudTrail review clean, dormant admin role
   deleted, HCP role blocked); Terraform moved to S3 + GitHub Actions (#36); state bucket, foundation
   import and CI roles applied; `terraform-apply` environment and secrets set; plans green (#42).
