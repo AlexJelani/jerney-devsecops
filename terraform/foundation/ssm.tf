@@ -12,13 +12,3 @@ locals {
   snyk_token_parameter_name = "/devsecops/snyk-token"
   snyk_token_parameter_arn  = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${local.snyk_token_parameter_name}"
 }
-
-# Drop it from state without deleting the parameter in AWS. Safe to delete this block
-# once the migration has been applied.
-removed {
-  from = aws_ssm_parameter.snyk_token
-
-  lifecycle {
-    destroy = false
-  }
-}

@@ -56,7 +56,6 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #39 Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
 | #40 Revoke HCP tokens: Jay's personal token and the `TF_API_TOKEN` secret; delete the `hcp-runs` environment and both HCP workspaces | Jay | Once HCP Terraform is back online |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
-| #43 Remove `terraform/foundation/imports.tf` and the `removed` block in `foundation/ssm.tf` | Any agent | Follow-up PR after the foundation apply |
 | Phase 5: Argo CD install | Jay | Manifests in the Argo CD PR. Run `k8s/argocd/README.md` from Jay's Mac (tunnel, helm install, first sync after the DB Secret exists) |
 | Phase 5: P5-a Checkov Postgres UID fix, screenshots, destroy | Next agent / Jay | Destroy the cluster the same day (Jay approves) |
 
