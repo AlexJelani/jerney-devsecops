@@ -1,0 +1,40 @@
+# Only images signed by this repo's supply-chain workflow on main may run in the jerney namespace.
+#
+# supply-chain.yml signs every image with Cosign, keyless, using GitHub's OIDC identity
+# (no keys in the repo). This policy checks that signature against that exact identity.
+#
+# imageReferences uses a wildcard so the ECR account ID never has to be written in git.
+#
+# Audit mode first: violations are reported in Policy Reports and do not block pods. Switch
+# validationFailureAction to Enforce once the reports are clean (see k8s/kyverno/README.md).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-jerney-image-signatures
+  annotations:
+    policies.kyverno.io/description: Images from jerney/* must be signed by the supply-chain workflow on main.
+spec:
+  validationFailureAction: Audit
+  background: true
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: verify-cosign-keyless
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["jerney"]
+      verifyImages:
+        - imageReferences:
+            - "*/jerney/backend*"
+            - "*/jerney/frontend*"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/AlexJelani/jerney-devsecops/.github/workflows/supply-chain.yml@refs/heads/main"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor:
+                      url: https://rekor.sigstore.dev
