@@ -140,8 +140,8 @@ spec:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
-        # storageClassName left unset: uses the cluster default
-        # (kind: "standard"; EKS Auto Mode: set in Phase 2).
+        # EKS Auto Mode: uses the jerney-gp3 StorageClass (k8s/storageclass.yaml).
+        storageClassName: jerney-gp3
         resources:
           requests:
             storage: 5Gi

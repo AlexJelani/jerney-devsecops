@@ -7,6 +7,7 @@ resources:
   - network-policies.yaml
   - db-config.yaml
   - postgres.yaml
+  - storageclass.yaml
   - backend.yaml
   - frontend.yaml
 # Image tags. The supply-chain workflow rewrites newTag to the commit SHA on each push to main.

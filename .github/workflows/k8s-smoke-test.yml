@@ -58,6 +58,7 @@ jobs:
           kubectl kustomize k8s \
             | sed -E 's#(ghcr.io/alexjelani/jerney-(backend|frontend)):[^[:space:]]+#\1:dev#' \
             | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' \
+            | sed 's/storageClassName: jerney-gp3/storageClassName: standard/' \
             | kubectl apply -f -
 
       - name: Wait for rollout
