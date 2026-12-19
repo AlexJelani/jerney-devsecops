@@ -1,20 +1,23 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: install production dependencies only ----
-FROM node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS deps
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 
 # ---- Stage 2: minimal runtime ----
-FROM node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runtime
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
 ENV NODE_ENV=production \
     PORT=5000
 WORKDIR /app
 # The runtime never installs packages, so remove npm, npx and corepack: fewer CVEs (npm bundles
 # its own tar, glob, etc.) and no package manager for an attacker to use.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+# busybox is upgraded past CVE-2026-124747 (HIGH): the base image still ships 1.38.0-r9, and the
+# fix is in 1.38.0-r12. Drop this line once the base image is rebuilt with the fix.
+RUN apk upgrade --no-cache busybox \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 # App files stay owned by root and read-only to the runtime user.
 COPY --from=deps /app/node_modules ./node_modules
