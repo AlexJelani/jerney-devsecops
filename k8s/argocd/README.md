@@ -48,10 +48,14 @@ Set the registry override on the cluster. Keep the file outside the repo.
 ```bash
 kubectl -n argocd patch application jerney --type merge -p '{
   "spec": {"source": {"kustomize": {"images": [
-    "ghcr.io/alexjelani/jerney-backend=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/jerney/backend",
-    "ghcr.io/alexjelani/jerney-frontend=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/jerney/frontend"
+    "ghcr.io/alexjelani/jerney-backend=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/jerney/backend:<TAG>",
+    "ghcr.io/alexjelani/jerney-frontend=<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/jerney/frontend:<TAG>"
   ]}}}}'
 ```
+
+`<TAG>` is the commit SHA in `k8s/kustomization.yaml` (`newTag`). The tag must be included: an
+override without it resets the image to `:dev`, which doesn't exist in ECR, and pods fail with
+`ImagePullBackOff`.
 
 ## 5. Create the DB Secret, then sync
 
