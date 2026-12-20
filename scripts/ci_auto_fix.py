@@ -20,13 +20,18 @@ RUN_ID = os.environ["RUN_ID"]
 HEAD_SHA = os.environ["HEAD_SHA"]
 WORKFLOW = os.environ.get("WORKFLOW_NAME", "CI")
 MODEL = os.environ.get("AUTO_FIX_MODEL", "")
-API_KEY = os.environ.get("NVIDIA_API_KEY", "")
+OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+NVIDIA_KEY = os.environ.get("NVIDIA_API_KEY", "")
+# OpenRouter is preferred when its key is set; NVIDIA NIM is the fallback. Both are OpenAI-compatible.
+if OPENROUTER_KEY:
+    API_KEY, ENDPOINT = OPENROUTER_KEY, "https://openrouter.ai/api/v1/chat/completions"
+else:
+    API_KEY, ENDPOINT = NVIDIA_KEY, "https://integrate.api.nvidia.com/v1/chat/completions"
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 RUN_URL = f"https://github.com/{REPO}/actions/runs/{RUN_ID}"
 MAX_LOG = 20000
 MAX_FILE = 20000
 MAX_FILES = 8
-ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
 
 
 def sh(*args, check=True, input_text=None):
