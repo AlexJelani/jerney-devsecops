@@ -78,6 +78,25 @@ jobs:
           curl -fsS http://127.0.0.1:8080/api/posts | grep -q "smoke test"
           echo "App works end to end."
 
+      - name: DAST (OWASP ZAP baseline against the running app)
+        # Passive scan plus a short spider of the frontend. -I: warnings are reported but do not
+        # fail the job; only FAIL-level alerts do. The report is uploaded as an artifact.
+        # Image pinned by tag and digest, like every other image in this repo.
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host \
+            -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab \
+            zap-baseline.py -t http://127.0.0.1:8080 -I -m 3 -J zap-report.json -r zap-report.html
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-report
+          path: zap/zap-report.*
+          if-no-files-found: ignore
+
       - name: NetworkPolicy check (frontend must NOT reach the database)
         run: |
           if kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-db 5432; then
