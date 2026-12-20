@@ -56,6 +56,7 @@ jobs:
         # kustomization carries the last commit SHA) and use IfNotPresent, for this test only.
         run: |
           kubectl kustomize k8s \
+            | python3 -c 'import sys; docs = sys.stdin.read().split("\n---\n"); print("\n---\n".join(d for d in docs if "kind: ClusterPolicy" not in d))' \
             | sed -E 's#(ghcr.io/alexjelani/jerney-(backend|frontend)):[^[:space:]]+#\1:dev#' \
             | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' \
             | sed 's/storageClassName: jerney-gp3/storageClassName: standard/' \

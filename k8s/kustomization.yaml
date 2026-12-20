@@ -10,6 +10,9 @@ resources:
   - storageclass.yaml
   - backend.yaml
   - frontend.yaml
+  # Kyverno policies, Audit mode only. Needs Kyverno installed.
+  - kyverno/pod-policies.yaml
+  - kyverno/verify-images.yaml
 # Image tags. The supply-chain workflow rewrites newTag to the commit SHA on each push to main.
 # The registry is not set here: Argo CD overrides these names with the ECR address at deploy
 # time, so the AWS account ID never lands in this public repo.
