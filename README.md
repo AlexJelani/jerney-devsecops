@@ -19,8 +19,8 @@ Twelve phases, each landing as one reviewed pull request.
 | 2 | Shift-left CI: Gitleaks, ESLint, Semgrep, Snyk, npm audit, Dependabot, Hadolint, Checkov, Trivy, with failing gates ([workflow](.github/workflows/shift-left-ci.yml)) | Done |
 | 3 | Infrastructure as code: Terraform with S3 state and GitHub Actions via OIDC (moved off HCP Terraform after its Dec 2026 incident), VPC, EKS Auto Mode in private subnets, KMS, least-privilege IAM ([terraform/](terraform/)) | Done |
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing ([workflow](.github/workflows/supply-chain.yml)) | Done |
-| 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Manifests merged; Argo CD next |
-| 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | Planned |
+| 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Done (Argo CD auto-sync on dev, selfHeal on, prune off; image tags are pinned by a cluster-side override, see k8s/argocd/README.md) |
+| 6 | Admission control and DAST: Kyverno rejects unsigned or non-compliant pods; OWASP ZAP on every PR | In progress: Kyverno installed in Audit mode, not enforcing (image signature checks return 401 from ECR, so Kyverno needs registry access); ZAP baseline runs in the kind smoke test on PRs touching app or k8s paths |
 | 7 | Observability: kube-prometheus-stack, Grafana dashboards, Fluent Bit to CloudWatch with Pod Identity | Planned |
 | 8 | AIOps agent: a Bedrock agent that diagnoses failures from logs, metrics and cluster health | Planned |
 | 9 | AI security: AI-assisted triage of scanner findings, and promptfoo tests that attack the AI itself | Planned |
