@@ -28,7 +28,7 @@ spec:
         - imageReferences:
             - "*/jerney/backend*"
             - "*/jerney/frontend*"
-          mutateDigest: true
+          mutateDigest: false
           verifyDigest: true
           required: true
           attestors:
