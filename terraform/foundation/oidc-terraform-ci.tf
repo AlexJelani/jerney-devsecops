@@ -354,6 +354,22 @@ data "aws_iam_policy_document" "terraform_apply_scoped" {
     actions   = ["iam:ListOpenIDConnectProviders"]
     resources = ["*"]
   }
+
+  # The cluster's IRSA OIDC provider (terraform/cluster, enable_irsa = true). Scoped to
+  # this region's EKS issuer, so it cannot create providers for other issuers.
+  statement {
+    sid    = "ManageClusterOidcProvider"
+    effect = "Allow"
+    actions = [
+      "iam:CreateOpenIDConnectProvider",
+      "iam:DeleteOpenIDConnectProvider",
+      "iam:GetOpenIDConnectProvider",
+      "iam:TagOpenIDConnectProvider",
+      "iam:UntagOpenIDConnectProvider",
+      "iam:UpdateOpenIDConnectProviderThumbprint",
+    ]
+    resources = ["arn:aws:iam::*:oidc-provider/oidc.eks.${var.aws_region}.amazonaws.com/id/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "terraform_apply_scoped" {
