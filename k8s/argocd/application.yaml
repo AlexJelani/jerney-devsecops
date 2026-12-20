@@ -5,8 +5,8 @@
 #  - The ECR registry. This repo is public and the registry contains the AWS account ID.
 #    The kustomize image override is set on the cluster, from outside git, with the
 #    command in k8s/argocd/README.md.
-#  - Automated sync. The first sync is manual, because the DB credentials Secret
-#    (k8s/README.md, step 2) must exist before the backend and Postgres can start.
+#  - The DB credentials Secret (k8s/README.md, step 2) is not in git. It must exist
+#    before the first sync, so bring the app up manually once before relying on auto-sync.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -23,3 +23,11 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: jerney
+  # Dev cluster: sync every merge to main. selfHeal reverts manual drift.
+  # prune is off, so resources removed from git are not deleted automatically.
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
