@@ -53,20 +53,6 @@ resource "aws_iam_role_policy" "ecr_read_pod_identity" {
   policy = data.aws_iam_policy_document.ecr_read.json
 }
 
-resource "aws_eks_pod_identity_association" "kyverno_admission" {
-  cluster_name    = module.eks.cluster_name
-  namespace       = "kyverno"
-  service_account = "kyverno-admission-controller"
-  role_arn        = aws_iam_role.ecr_read_pod_identity.arn
-}
-
-resource "aws_eks_pod_identity_association" "kyverno_background" {
-  cluster_name    = module.eks.cluster_name
-  namespace       = "kyverno"
-  service_account = "kyverno-background-controller"
-  role_arn        = aws_iam_role.ecr_read_pod_identity.arn
-}
-
 resource "aws_eks_pod_identity_association" "image_updater" {
   cluster_name    = module.eks.cluster_name
   namespace       = "argocd"
