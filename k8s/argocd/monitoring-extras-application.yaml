@@ -1,0 +1,23 @@
+# Scrape targets and dashboards for Argo CD and Kyverno (see k8s-monitoring/). Not under k8s/.
+# Apply this file once to the cluster; Argo keeps it in sync from main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-extras
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AlexJelani/jerney-devsecops.git
+    targetRevision: main
+    path: k8s-monitoring
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
