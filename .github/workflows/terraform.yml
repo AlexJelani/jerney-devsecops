@@ -161,7 +161,17 @@ jobs:
               echo "No changes."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          rm -f tfplan
+
+      # The apply job applies THIS saved plan. It does not re-plan, so the approved
+      # digest always matches the file that gets applied. The plan file can contain
+      # sensitive values, so the artifact is private to this run and kept one day.
+      - name: Save plan for the apply job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tfplan-${{ matrix.stack }}
+          path: terraform/${{ matrix.stack }}/tfplan
+          retention-days: 1
+          if-no-files-found: error
 
   apply:
     name: Apply or destroy (after approval)
@@ -201,21 +211,24 @@ jobs:
       - name: Init
         run: terraform init -lockfile=readonly
 
-      - name: Re-plan and check it matches the approved plan
+      - name: Download the approved plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tfplan-${{ fromJSON(needs.setup.outputs.stacks)[0] }}
+          path: terraform/${{ fromJSON(needs.setup.outputs.stacks)[0] }}
+
+      - name: Check the saved plan matches the approved digest
         run: |
-          destroy_flag=""
-          [ "$ACTION" = "destroy" ] && destroy_flag="-destroy"
-          terraform plan $destroy_flag -lock-timeout=5m -out=tfplan
           terraform show -json tfplan |
             jq -r '.resource_changes[]? | select(.change.actions != ["no-op"]) |
                    "\(.change.actions | join("+"))\t\(.address)"' | sort > changes.txt
           digest="$(sha256sum changes.txt | cut -c1-16)"
           if [ "$digest" != "$APPROVED_DIGEST" ]; then
-            echo "::error::Plan changed since approval (approved ${APPROVED_DIGEST}, now ${digest}). Not applying; re-run the workflow."
+            echo "::error::Saved plan does not match the approved digest (approved ${APPROVED_DIGEST}, file ${digest}). Not applying."
             cat changes.txt
             exit 1
           fi
-          echo "Plan matches the approved digest ${digest}."
+          echo "Saved plan matches the approved digest ${digest}."
 
       - name: Apply
         run: terraform apply -lock-timeout=5m tfplan
