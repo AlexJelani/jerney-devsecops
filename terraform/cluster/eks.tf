@@ -32,11 +32,11 @@ module "eks" {
   # skip that since we already pass foundation's key as provider_key_arn above.
   create_kms_key = false
 
-  # No IRSA OIDC provider: EKS Auto Mode workloads get AWS access through EKS Pod
-  # Identity, which needs no IAM OIDC provider. Leaving IRSA on would also need
-  # iam:CreateOpenIDConnectProvider on the HCP Terraform role, a broad IAM grant
-  # this project doesn't otherwise need.
-  enable_irsa = false
+  # IRSA OIDC provider, enabled so Kyverno can get ECR read through its service
+  # account token. This works on EKS Auto Mode, where the Pod Identity agent
+  # DaemonSet runs on zero nodes. The apply role's grant for this provider is
+  # scoped to this region's EKS issuer (terraform/foundation).
+  enable_irsa = true
 
   # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
   cluster_security_group_additional_rules = {
