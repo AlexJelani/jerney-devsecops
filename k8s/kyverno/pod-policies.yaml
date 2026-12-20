@@ -8,7 +8,8 @@ metadata:
   annotations:
     policies.kyverno.io/description: Pods in jerney must be non-root, unprivileged, read-only rootfs, resource-limited, with no service account token.
 spec:
-  validationFailureAction: Audit
+  # Enforce: non-compliant pods are rejected. All 60 current results pass (see PR notes).
+  validationFailureAction: Enforce
   background: true
   rules:
     - name: require-run-as-non-root
