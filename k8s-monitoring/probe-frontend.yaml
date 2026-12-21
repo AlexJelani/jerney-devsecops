@@ -1,0 +1,22 @@
+# Managed by the monitoring-extras Argo app. Blackbox check of the jerney frontend from inside
+# the cluster: Prometheus asks the blackbox exporter to GET /healthz on the frontend Service.
+# The frontend-ingress NetworkPolicy already allows port 8080 from any pod.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: jerney-frontend
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  jobName: jerney-frontend
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - http://jerney-frontend.jerney.svc.cluster.local/healthz
+      labels:
+        app: jerney-frontend

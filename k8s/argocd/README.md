@@ -68,6 +68,20 @@ kubectl -n jerney create secret generic jerney-db-credentials \
 kubectl -n argocd patch application jerney --type merge -p '{"operation":{"sync":{}}}'
 ```
 
+## 5b. Monitoring and alerting apps
+
+These are synced from git like the jerney app. Apply them in any order:
+
+```bash
+kubectl apply -f k8s/argocd/external-secrets-application.yaml
+kubectl apply -f k8s/argocd/monitoring-application.yaml
+kubectl apply -f k8s/argocd/blackbox-exporter-application.yaml
+kubectl apply -f k8s/argocd/monitoring-extras-application.yaml
+```
+
+Telegram alerting needs the Secrets Manager entry `jerney/alertmanager/telegram`, created once by
+hand. See [docs/runbooks/alerting-telegram.md](../../docs/runbooks/alerting-telegram.md).
+
 ## 6. Verify
 
 ```bash

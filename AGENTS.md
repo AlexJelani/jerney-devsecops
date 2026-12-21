@@ -58,10 +58,13 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | After the new workflow has run an apply |
 | Phase 5: Argo CD install | Jay | Manifests in the Argo CD PR. Run `k8s/argocd/README.md` from Jay's Mac (tunnel, helm install, first sync after the DB Secret exists) |
 | Phase 5: P5-a Checkov Postgres UID fix, screenshots, destroy | Next agent / Jay | Destroy the cluster the same day (Jay approves) |
+| Phase 1 alerting: create Secrets Manager `jerney/alertmanager/telegram`, apply the cluster Terraform, apply the two new Argo apps, run the tests in `docs/runbooks/alerting-telegram.md` | Jay | After the alerting PR merges |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
+
+- 2026-12-21, Claude Code: Phase 1 alerting on `feat/phase1-alerting`. Backend `/api/ready` (DB check) for readiness and a dev-only `POST /api/debug/crash` behind `ENABLE_CRASH_ENDPOINT` (off). PrometheusRule `jerney-alerts`, blackbox Probe of the frontend, Alertmanager on with its config from an ExternalSecret (Secrets Manager `jerney/alertmanager/telegram`, created by Jay). New Argo apps: `external-secrets` (chart 3.0.0) and `blackbox-exporter` (chart 12.2.0). New Terraform file `terraform/cluster/pod-identity-external-secrets.tf` (Jay approved; not applied). Runbook: `docs/runbooks/alerting-telegram.md`. Nothing run against AWS or the cluster.
 
 - 2026-12-17, Hermes (Coder): Argo CD manifests on `feature/argocd` (chart 10.20.12, Argo CD v3.6.6, digests pinned, ClusterIP, no Ingress, Dex off, no registry in git). Cluster apply run 49999552353 succeeded; verified in the EKS console. Argo CD not installed; nothing run against the cluster.
 - 2026-12-10, Claude Code: HCP incident response (CloudTrail review clean, dormant admin role

@@ -1,0 +1,45 @@
+# Prometheus blackbox exporter, used by k8s-monitoring/probe-frontend.yaml to check the jerney
+# frontend from inside the cluster. ClusterIP only, in the monitoring namespace.
+# Apply this file once to the cluster; Argo then keeps it in sync from here.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: blackbox-exporter
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-blackbox-exporter
+    targetRevision: 12.2.0
+    helm:
+      values: |
+        # Stable Service name for the Probe: blackbox-exporter.monitoring.svc:9115
+        fullnameOverride: blackbox-exporter
+        config:
+          modules:
+            http_2xx:
+              prober: http
+              timeout: 5s
+              http:
+                preferred_ip_protocol: ip4
+                valid_status_codes: [200]
+                follow_redirects: false
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

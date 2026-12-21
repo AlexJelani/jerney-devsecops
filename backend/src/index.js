@@ -20,6 +20,29 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Jerney API is vibing ✨' });
 });
 
+// Readiness: the pod only takes traffic while it can reach the database.
+// Liveness stays on /api/health, so a DB outage does not restart every backend pod.
+app.get('/api/ready', async (req, res) => {
+  try {
+    await db.pool.query('SELECT 1');
+    res.json({ status: 'ready' });
+  } catch (err) {
+    console.error('Readiness check failed:', err.message);
+    res.status(503).json({ status: 'not ready' });
+  }
+});
+
+// Dev-only crash endpoint, used to test the crash-loop alert. It is not registered at all
+// unless ENABLE_CRASH_ENDPOINT is exactly "true". Never turn it on outside the dev cluster.
+if (process.env.ENABLE_CRASH_ENDPOINT === 'true') {
+  console.warn('⚠️  ENABLE_CRASH_ENDPOINT=true: POST /api/debug/crash exits the process (dev only)');
+  app.post('/api/debug/crash', (req, res) => {
+    console.error('💥 /api/debug/crash called: exiting with code 1');
+    res.status(202).json({ status: 'crashing' });
+    setTimeout(() => process.exit(1), 100);
+  });
+}
+
 // Routes
 app.use('/api/posts', postRoutes);
 app.use('/api/comments', commentRoutes);

@@ -77,14 +77,24 @@ spec:
                 configMapKeyRef: {name: jerney-db-config, key: DB_USER}
             - name: DB_PASSWORD_FILE
               value: /run/secrets/db/DB_PASSWORD
+            # Dev-only crash endpoint for testing the crash-loop alert. Keep "false" in git;
+            # docs/runbooks/alerting-telegram.md shows how to flip it for a test.
+            - name: ENABLE_CRASH_ENDPOINT
+              value: "false"
+          # Readiness checks the DB (SELECT 1); liveness only checks that the process answers,
+          # so a DB outage takes pods out of the Service without restarting them.
           readinessProbe:
-            httpGet: {path: /api/health, port: http}
+            httpGet: {path: /api/ready, port: http}
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet: {path: /api/health, port: http}
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests: {cpu: 50m, memory: 128Mi}
             limits: {cpu: 500m, memory: 256Mi}
