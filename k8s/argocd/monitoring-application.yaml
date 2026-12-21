@@ -3,7 +3,10 @@
 # pick it up. Apply this file once to the cluster; Argo then keeps it in sync from here.
 #
 # Trims (no extra nodes, no EBS volumes, no public endpoints):
-#   - Alertmanager off, control-plane scrapers off (EKS Auto Mode does not expose them).
+#   - Alertmanager on (1 replica, no PVC, ClusterIP). Its whole config comes from the Secret
+#     alertmanager-telegram, which External Secrets builds from AWS Secrets Manager
+#     (k8s-monitoring/external-secret-telegram.yaml). No token or chat ID is in git.
+#   - Control-plane scrapers off (EKS Auto Mode does not expose them).
 #   - Prometheus: 3-day retention, no PVC (metrics reset on restart), small requests.
 #   - Grafana: no persistence, ClusterIP only (reach it with kubectl port-forward).
 #   - Fluent Bit / CloudWatch logging is a separate, later step.
@@ -23,7 +26,18 @@ spec:
     helm:
       values: |
         alertmanager:
-          enabled: false
+          enabled: true
+          alertmanagerSpec:
+            useExistingSecret: true
+            configSecret: alertmanager-telegram
+            replicas: 1
+            retention: 72h
+            resources:
+              requests:
+                cpu: 20m
+                memory: 48Mi
+              limits:
+                memory: 96Mi
         kubeEtcd:
           enabled: false
         kubeControllerManager:

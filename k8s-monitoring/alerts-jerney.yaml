@@ -1,0 +1,73 @@
+# Managed by the monitoring-extras Argo app. Phase 1 alerts for the jerney app.
+# Every rule here carries notify: telegram, which is the only label Alertmanager routes to
+# Telegram (k8s-monitoring/external-secret-telegram.yaml). Other kube-prometheus-stack rules
+# still fire and show in the Alertmanager UI, but go to a null receiver.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jerney-alerts
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: jerney-backend
+      rules:
+        - alert: JerneyBackendDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="jerney", deployment="jerney-backend"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: "Jerney backend is down: no available pods"
+            description: "Deployment jerney/jerney-backend has had 0 available replicas for 2 minutes."
+        - alert: JerneyBackendPodNotReady
+          expr: |
+            sum by (namespace, pod) (
+              kube_pod_status_ready{namespace="jerney", pod=~"jerney-backend-.*", condition="false"}
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: "Jerney backend pod {{ $labels.pod }} is not ready"
+            description: "Pod {{ $labels.pod }} has failed its readiness check (/api/ready, which checks the DB) for 5 minutes."
+        - alert: JerneyBackendCrashLooping
+          expr: |
+            (
+              increase(kube_pod_container_status_restarts_total{namespace="jerney", container="backend"}[10m]) >= 3
+            )
+            or
+            (
+              max_over_time(kube_pod_container_status_waiting_reason{namespace="jerney", container="backend", reason="CrashLoopBackOff"}[5m]) >= 1
+            )
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: "Jerney backend pod {{ $labels.pod }} is crash-looping"
+            description: "Container backend in pod {{ $labels.pod }} restarted 3 or more times in 10 minutes, or is in CrashLoopBackOff."
+    - name: jerney-frontend
+      rules:
+        - alert: JerneyFrontendProbeFailed
+          expr: |
+            probe_success{job="jerney-frontend"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: "Jerney frontend is failing its in-cluster check"
+            description: "The blackbox GET of {{ $labels.instance }} has failed for 2 minutes."
+        - alert: JerneyFrontendProbeMissing
+          expr: |
+            absent(probe_success{job="jerney-frontend"})
+          for: 10m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: "No results from the jerney frontend probe"
+            description: "Prometheus has no probe_success for job jerney-frontend for 10 minutes. Check the blackbox-exporter app and the Probe."
