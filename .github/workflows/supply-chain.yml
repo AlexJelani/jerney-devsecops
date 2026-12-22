@@ -83,6 +83,9 @@ jobs:
         env:
           IMAGE_REF: ${{ steps.ecr.outputs.registry }}/jerney/${{ matrix.service }}@${{ steps.build.outputs.digest }}
           SERVICE: ${{ matrix.service }}
+          # Write signatures as sha256-<digest>.sig tags. Kyverno's verifier reads tags, not OCI
+          # referrers (issue #94).
+          COSIGN_REGISTRY_REFERRERS_MODE: legacy
         run: |
           cosign sign --yes "$IMAGE_REF"
           cosign attest --yes --type cyclonedx --predicate "sbom/${SERVICE}.cdx.json" "$IMAGE_REF"
