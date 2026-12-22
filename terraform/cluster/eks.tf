@@ -10,11 +10,12 @@ module "eks" {
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
 
-  # No public EKS endpoint (CLAUDE.md safe mode: no public endpoints by default).
-  # kubectl reaches it through a bastion/SSM port-forward, not decided yet; see
-  # terraform/README.md.
-  cluster_endpoint_public_access  = false
-  cluster_endpoint_private_access = true
+  # Public endpoint, restricted to the owner's address (var.api_allowed_cidrs). Replaces the
+  # bastion/SSM tunnel. This is an explicit exception to CLAUDE.md's no-public-endpoint default,
+  # approved by the owner for a dev cluster. Private access stays on for in-VPC nodes.
+  cluster_endpoint_public_access       = true
+  cluster_endpoint_public_access_cidrs = var.api_allowed_cidrs
+  cluster_endpoint_private_access      = true
 
   # EKS Auto Mode: AWS runs the node pools; no managed node groups or launch
   # templates to define here.
@@ -37,18 +38,6 @@ module "eks" {
   # DaemonSet runs on zero nodes. The apply role's grant for this provider is
   # scoped to this region's EKS issuer (terraform/foundation).
   enable_irsa = true
-
-  # Lets the SSM tunnel host reach the API server; nothing else gets a rule here.
-  cluster_security_group_additional_rules = {
-    bastion_https = {
-      description              = "SSM tunnel host to EKS API"
-      protocol                 = "tcp"
-      from_port                = 443
-      to_port                  = 443
-      type                     = "ingress"
-      source_security_group_id = aws_security_group.bastion.id
-    }
-  }
 
   # Only Jay gets cluster-admin access; no one and nothing else.
   access_entries = {
