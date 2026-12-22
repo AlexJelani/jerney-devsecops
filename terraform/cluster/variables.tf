@@ -39,3 +39,9 @@ variable "jay_iam_principal_arn" {
   EOT
   type        = string
 }
+
+variable "api_allowed_cidrs" {
+  description = "CIDRs allowed to reach the public EKS API endpoint (the owner's address, /32). Replaces the SSM bastion tunnel."
+  type        = list(string)
+  default     = ["133.149.94.28/32"]
+}
