@@ -128,3 +128,14 @@ exceptions:
       OIDC claim rule does not apply to it.
     owner: "@AlexJelani"
     expires: "2027-03-31"
+
+  - id: CKV_AWS_338
+    tool: checkov
+    title: CloudWatch log group retains logs for at least 1 year
+    scope: terraform/cluster/irsa-fluent-bit.tf (aws_cloudwatch_log_group.jerney_containers)
+    reason: >-
+      Accepted risk. Dev container logs are kept 7 days on purpose to hold CloudWatch cost
+      down (about $0.50/month at 1 GB). Logs are KMS-encrypted and the log group is destroyed
+      with the dev cluster. Revisit if this group is used for production or audit logs.
+    owner: "@AlexJelani"
+    expires: "2027-03-31"
