@@ -107,3 +107,35 @@ exceptions:
       KMS key and role for no recovery benefit here.
     owner: "@AlexJelani"
     expires: "2027-06-30"
+
+  - id: CKV_AWS_274
+    tool: checkov
+    title: Disallow AdministratorAccess on IAM roles
+    scope: terraform/cluster/bastion.tf (aws_iam_role.bastion)
+    reason: >-
+      False positive. The bastion role attaches only AmazonSSMManagedInstanceCore, not
+      AdministratorAccess, and its trust is limited to ec2.amazonaws.com. Checkov flags the
+      role's resource even though no admin policy is attached.
+    owner: "@AlexJelani"
+    expires: "2027-03-31"
+
+  - id: CKV_AWS_393
+    tool: checkov
+    title: GitHub Actions OIDC authorization claims
+    scope: terraform/cluster/bastion.tf (aws_iam_role.bastion)
+    reason: >-
+      False positive. The bastion role is an EC2 service role, not a GitHub OIDC role, so the
+      OIDC claim rule does not apply to it.
+    owner: "@AlexJelani"
+    expires: "2027-03-31"
+
+  - id: CKV_AWS_338
+    tool: checkov
+    title: CloudWatch log group retains logs for at least 1 year
+    scope: terraform/cluster/irsa-fluent-bit.tf (aws_cloudwatch_log_group.jerney_containers)
+    reason: >-
+      Accepted risk. Dev container logs are kept 7 days on purpose to hold CloudWatch cost
+      down (about $0.50/month at 1 GB). Logs are KMS-encrypted and the log group is destroyed
+      with the dev cluster. Revisit if this group is used for production or audit logs.
+    owner: "@AlexJelani"
+    expires: "2027-03-31"
