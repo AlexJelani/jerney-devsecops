@@ -93,7 +93,7 @@ jobs:
           # Explicit flag, with cosign v3.1.6 (see the installer pin above). Writes the signature
           # and attestation as sha256-<digest>.sig / .att tags, which Kyverno reads (#94).
           cosign sign --yes --registry-referrers-mode=legacy "$IMAGE_REF"
-          cosign attest --yes --registry-referrers-mode=legacy --type cyclonedx --predicate "sbom/${SERVICE}.cdx.json" "$IMAGE_REF"
+          cosign attest --yes --type cyclonedx --predicate "sbom/${SERVICE}.cdx.json" "$IMAGE_REF"
 
       - name: Upload SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
