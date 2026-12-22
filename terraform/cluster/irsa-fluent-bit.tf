@@ -4,7 +4,6 @@
 # Log group is created here with 7-day retention; the role can write only to that group.
 # Encrypted with a cluster-owned KMS key, destroyed with the cluster (no foundation change needed).
 
-data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
 
