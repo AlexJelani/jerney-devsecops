@@ -16,5 +16,15 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.76"
     }
+    # Argo CD and its app set are installed from here (argocd.tf). Both providers reach the
+    # cluster API, so they only work from an address on the endpoint allowlist.
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.17"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.36"
+    }
   }
 }
