@@ -40,6 +40,12 @@ variable "jay_iam_principal_arn" {
   type        = string
 }
 
+variable "bootstrap_k8s" {
+  description = "Install Argo CD and the app set into the cluster (argocd.tf). Needs an address on the endpoint allowlist, so run it from the owner's address, not from CI."
+  type        = bool
+  default     = false
+}
+
 variable "api_allowed_cidrs" {
   description = "CIDRs allowed to reach the public EKS API endpoint (the owner's address, /32). Replaces the SSM bastion tunnel."
   type        = list(string)
