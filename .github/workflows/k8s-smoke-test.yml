@@ -106,6 +106,24 @@ jobs:
           fi
           echo "Blocked as expected."
 
+      - name: Metrics check (only Prometheus may scrape the backend)
+        # A pod with Prometheus's namespace and label must get the metrics; the frontend must not.
+        run: |
+          kubectl create namespace monitoring
+          kubectl -n monitoring run scrape-check --restart=Never \
+            --image=ghcr.io/alexjelani/jerney-backend:dev --image-pull-policy=IfNotPresent \
+            --labels=app.kubernetes.io/name=prometheus --command -- \
+            sh -c 'for i in 1 2 3 4 5 6; do wget -q -T 5 -O - http://jerney-backend.jerney.svc:9464/metrics && exit 0; sleep 3; done; exit 1'
+          kubectl -n monitoring wait pod/scrape-check \
+            --for=jsonpath='{.status.phase}'=Succeeded --timeout=90s
+          kubectl -n monitoring logs scrape-check > /tmp/metrics.txt
+          grep -q '^http_request_duration_seconds_bucket' /tmp/metrics.txt
+          if kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-backend 9464; then
+            echo "::error::frontend pod reached jerney-backend:9464; only Prometheus should"
+            exit 1
+          fi
+          echo "Prometheus can scrape; the frontend is blocked as expected."
+
       - name: Pod security check (all pods non-root, read-only root filesystem)
         run: |
           kubectl -n jerney get pods -o json | jq -e '
