@@ -125,6 +125,9 @@ inbound security group rule, about $0.004/hour, destroyed with the rest of the c
 
 ## Teardown
 
+If Argo CD was installed with `bootstrap_k8s=true`, first follow step 6 of the
+[live check runbook](../docs/runbooks/phase7-live-check.md): GitHub can't reach the cluster API to remove it.
+
 At the end of each working session: Actions → Terraform → Run workflow → `cluster`, `destroy`.
 Read the destroy plan in the Plan job's summary, then approve. `terraform/foundation` (OIDC roles,
 ECR, KMS) and the state bucket stay up between sessions; together they cost about $3/month (KMS

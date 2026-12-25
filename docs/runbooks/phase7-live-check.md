@@ -70,4 +70,20 @@ Follow "Test each alert" in [alerting-telegram.md](alerting-telegram.md): the Te
 
 ## 6. Finish
 
-Tick the last box in #126, then run the cluster `destroy` from the workflow.
+Tick the last box in #126, then destroy the cluster in this order. Every step needs Jay's yes. The first two run
+from the owner's address: GitHub can't reach the cluster API, so its `destroy` is expected to fail while Terraform
+still tracks Argo CD in the cluster.
+
+1. Delete the app and the Postgres volume, so no EBS disk is left behind and billed:
+
+   ```bash
+   kubectl -n argocd patch application jerney --type merge -p '{"spec":{"syncPolicy":null}}'
+   kubectl -n jerney delete statefulset jerney-db
+   kubectl -n jerney delete pvc --all
+   kubectl get pv     # wait until no jerney volume is listed
+   ```
+
+2. Remove what the bootstrap added. In `terraform/cluster`, plan with `bootstrap_k8s=false`. Expect 0 to add,
+   0 to change, 3 to destroy (`argocd`, `argocd-apps` and the `amazon-vpc-cni` ConfigMap). Then apply that plan.
+3. Run the cluster `destroy` from the workflow, and approve it.
+4. Check nothing is left: `aws ec2 describe-volumes --region us-east-1 --profile dev --filters Name=status,Values=available --query 'Volumes[].VolumeId'`.
