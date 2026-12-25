@@ -57,7 +57,8 @@ module "eks" {
     }
   }
 
-  # The identity that runs `terraform apply` (HCP Terraform's own role on first apply,
-  # or Jay's admin session) also needs access to avoid a lockout; it's revocable later.
-  enable_cluster_creator_admin_permissions = true
+  # Off: this would also give cluster admin to whoever runs the plan. From CI that is the
+  # read-only plan role; from Jay's Mac it is Jay, who has the entry above, and EKS allows one
+  # entry per identity. Terraform needs no cluster API access in CI (bootstrap_k8s is false there).
+  enable_cluster_creator_admin_permissions = false
 }

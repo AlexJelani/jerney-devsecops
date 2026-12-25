@@ -33,7 +33,7 @@ _Last updated 2026-12-25 by Claude Code._
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
-| Cluster (`terraform/cluster`) | Destroyed 2026-12-23 (65 resources, workflow run). Bring it up with the workflow's `apply`, which waits for Jay. Argo CD and its apps are in Terraform behind `bootstrap_k8s` (#125). |
+| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** for the Phase 7 live check; destroy it after (live check runbook, step 6). Bring it up with the workflow's `apply`, which waits for Jay. Argo CD and its apps are in Terraform behind `bootstrap_k8s` (#125). |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
 ## Roadmap
@@ -78,6 +78,7 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: `enable_cluster_creator_admin_permissions` turned off. It made the read-only CI plan role a cluster admin and would clash with Jay's own entry in the bootstrap apply. Destroy order after a bootstrap added to the live check runbook (step 6). Cluster is UP since 05:31 UTC for the Phase 7 live check.
 - 2026-12-25, Claude Code: NetworkPolicy enforcement turned on for EKS Auto Mode (ConfigMap in `terraform/cluster/argocd.tf`), service range pinned to 172.20.0.0/16 and DNS allowed to 172.20.0.10. Not applied; nothing run against AWS.
 - 2026-12-25, Claude Code: Phase 7 backend scrape (metrics port, ServiceMonitor, NetworkPolicy), app probe through the frontend, SLO recording rules and the "Jerney SLOs" dashboard, live check runbook. Tested locally and in kind; nothing run against AWS or the cluster.
 - 2026-12-25, Claude Code: roadmap reordered by Jay (7, 10, Hermes SRE agent, 11); phases 8 and 9 replaced by the Hermes SRE agent. Issues #126 to #129 opened. Current state and open tasks brought up to date. Docs only.
