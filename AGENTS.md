@@ -70,7 +70,7 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #40 Delete both HCP workspaces; check the HCP audit trail | Jay | Tokens, `TF_API_TOKEN` and the `hcp-runs` environment were removed 2026-12-19 |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | The new workflow has now run applies, so this is unblocked |
 | #126 Finish Phase 7 | Next agent | Only the live check is left: `docs/runbooks/phase7-live-check.md`. Needs the cluster up (Jay approves) |
-| NetworkPolicies are not enforced on EKS | Not started | Auto Mode needs the `amazon-vpc-cni` ConfigMap, which the repo doesn't create. Own PR; test DNS with it. Details in the live check runbook, step 3 |
+| Confirm NetworkPolicies on EKS | With the live check | Terraform now turns enforcement on (`amazon-vpc-cni` ConfigMap, `bootstrap_k8s`). First run on EKS: test DNS, live check runbook step 3 |
 | Backend exits when Postgres restarts | Not started | `backend/src/db.js` has no `pool.on('error')` handler, so a dropped idle connection kills the process. `/api/ready` was meant to handle this without restarts. Reproduced locally 2026-12-25 |
 | #127 Phase 10, #128 Hermes SRE agent, #129 Phase 11 | Not started | In that order, after #126 |
 
@@ -78,6 +78,7 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: NetworkPolicy enforcement turned on for EKS Auto Mode (ConfigMap in `terraform/cluster/argocd.tf`), service range pinned to 172.20.0.0/16 and DNS allowed to 172.20.0.10. Not applied; nothing run against AWS.
 - 2026-12-25, Claude Code: Phase 7 backend scrape (metrics port, ServiceMonitor, NetworkPolicy), app probe through the frontend, SLO recording rules and the "Jerney SLOs" dashboard, live check runbook. Tested locally and in kind; nothing run against AWS or the cluster.
 - 2026-12-25, Claude Code: roadmap reordered by Jay (7, 10, Hermes SRE agent, 11); phases 8 and 9 replaced by the Hermes SRE agent. Issues #126 to #129 opened. Current state and open tasks brought up to date. Docs only.
 - 2026-12-21, Claude Code: Phase 1 alerting on `feat/phase1-alerting`. Backend `/api/ready` (DB check) for readiness and a dev-only `POST /api/debug/crash` behind `ENABLE_CRASH_ENDPOINT` (off). PrometheusRule `jerney-alerts`, blackbox Probe of the frontend, Alertmanager on with its config from an ExternalSecret (Secrets Manager `jerney/alertmanager/telegram`, created by Jay). New Argo apps: `external-secrets` (chart 3.0.0) and `blackbox-exporter` (chart 12.2.0). New Terraform file `terraform/cluster/pod-identity-external-secrets.tf` (Jay approved; not applied). Runbook: `docs/runbooks/alerting-telegram.md`. Nothing run against AWS or the cluster.

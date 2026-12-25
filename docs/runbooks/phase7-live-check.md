@@ -28,17 +28,32 @@ kubectl -n monitoring get secret -l app.kubernetes.io/name=grafana   # admin log
 - Grafana, dashboard **Jerney SLOs**: availability near 100%. Request success and latency say "No traffic" until
   the app is used, so open it and create a post.
 
-## 3. Is the metrics port really Prometheus-only?
+## 3. Network rules and DNS
+
+EKS Auto Mode enforces NetworkPolicies only when the `amazon-vpc-cni` ConfigMap turns them on
+([AWS docs](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html)). The bootstrap in step 1 creates it.
+This is the first time the rules run on EKS, so test DNS first: if it is blocked, the backend can't find Postgres.
 
 ```bash
-kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-backend 9464 && echo REACHED || echo blocked
+kubectl -n kube-system get configmap amazon-vpc-cni -o jsonpath='{.data}'; echo    # controller "true"
+aws eks describe-cluster --name jerney-dev --region us-east-1 --profile dev \
+  --query cluster.kubernetesNetworkConfig.serviceIpv4Cidr --output text             # 172.20.0.0/16
+
+# Allowed: DNS, then frontend -> backend
+kubectl -n jerney exec deploy/jerney-backend -- node -e "require('dns').promises.lookup('jerney-db').then(r=>console.log('DNS ok',r.address))"
+kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-backend 5000 && echo "ok" || echo "BROKEN"
+
+# Blocked: frontend -> metrics port, frontend -> database
+kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-backend 9464 && echo "NOT ENFORCED" || echo "blocked"
+kubectl -n jerney exec deploy/jerney-frontend -- nc -z -w 3 jerney-db 5432 && echo "NOT ENFORCED" || echo "blocked"
 ```
 
-It should say `blocked`. **Expect `REACHED` for now:** EKS Auto Mode ignores NetworkPolicies until its network
-policy controller is turned on with the `amazon-vpc-cni` ConfigMap in `kube-system`
-([AWS docs](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html)), and this repo doesn't create
-it. Check with `kubectl -n kube-system get configmap amazon-vpc-cni -o yaml`. Turn it on in its own pull request:
-`allow-dns-egress` selects CoreDNS pods, and Auto Mode may not run CoreDNS as pods, so DNS has to be tested with it.
+"blocked" only counts if DNS and port 5000 work; with broken DNS everything looks blocked.
+
+- **DNS fails:** the service range must be `172.20.0.0/16`, because `allow-dns-egress` allows only `172.20.0.10`.
+- **NOT ENFORCED:** check the ConfigMap, then restart the pods: `kubectl -n jerney rollout restart deploy`.
+- **To back out:** set `enable-network-policy-controller` to `"false"` in the ConfigMap. This stops enforcement for
+  the whole cluster, so ask Jay first, and fix it in Git afterwards.
 
 ## 4. Logs in CloudWatch
 

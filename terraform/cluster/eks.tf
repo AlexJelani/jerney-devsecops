@@ -10,6 +10,11 @@ module "eks" {
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
 
+  # Pinned because the DNS address comes from it: EKS Auto Mode serves DNS on the .10 address
+  # (172.20.0.10), and allow-dns-egress in k8s/network-policies.yaml names that address. Left
+  # unset, EKS picks a range itself. Changing this replaces the cluster.
+  cluster_service_ipv4_cidr = "172.20.0.0/16"
+
   # Public endpoint, restricted to the owner's address (var.api_allowed_cidrs). Replaces the
   # bastion/SSM tunnel. This is an explicit exception to CLAUDE.md's no-public-endpoint default,
   # approved by the owner for a dev cluster. Private access stays on for in-VPC nodes.
