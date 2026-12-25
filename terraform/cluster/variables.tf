@@ -34,7 +34,7 @@ variable "jay_iam_principal_arn" {
     Center permission set role:
     arn:aws:iam::<account-id>:role/aws-reserved/sso.amazonaws.com/<region>/AWSReservedSSO_AdministratorAccess_<suffix>
     Find it with: aws iam list-roles --query "Roles[?contains(RoleName,'AdministratorAccess')].Arn"
-    Set as TF_VAR_jay_iam_principal_arn from the GitHub Actions variable
+    Set as TF_VAR_jay_iam_principal_arn from the GitHub Actions secret
     EKS_ADMIN_PRINCIPAL_ARN (see .github/workflows/terraform.yml); not committed.
   EOT
   type        = string
@@ -53,7 +53,7 @@ variable "api_allowed_cidrs" {
 }
 
 variable "hermes_api_cidr" {
-  description = "The Hermes server's address (one IPv4, /32), allowed to reach the EKS API endpoint for its view-only login (docs/runbooks/hermes-readonly.md). Set from the GitHub Actions variable HERMES_API_CIDR; not committed. Empty means no access."
+  description = "The Hermes server's address (one IPv4, /32), allowed to reach the EKS API endpoint for its view-only login (docs/runbooks/hermes-readonly.md). Set from the GitHub Actions secret HERMES_API_CIDR; not committed. Empty means no access."
   type        = string
   default     = ""
 

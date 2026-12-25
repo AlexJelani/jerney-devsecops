@@ -72,8 +72,8 @@ Terraform 1.10 or newer locally, with the `dev` Identity Center profile.
      to `main`.
    - Secrets: `TF_PLAN_ROLE_ARN` and `TF_APPLY_ROLE_ARN` (the foundation outputs
      `terraform_plan_role_arn` and `terraform_apply_role_arn`).
-   - Variable: `EKS_ADMIN_PRINCIPAL_ARN`, Jay's Identity Center role ARN, for the cluster's admin
-     access entry. Find it with:
+   - Secret: `EKS_ADMIN_PRINCIPAL_ARN` (a secret so public run logs mask it), Jay's Identity Center role ARN, for the cluster's admin
+     access entry. A secret can't be read back, so for a plan from the Mac find it with:
      ```bash
      aws iam list-roles --query "Roles[?contains(RoleName,'AdministratorAccess')].Arn" --profile dev
      ```

@@ -14,7 +14,8 @@ How it's limited:
 - **Permissions**: `k8s-monitoring/hermes-readonly.yaml`. Argo CD applies it after merge. `scripts/hermes/check-access.sh`
   proves the limits, and CI runs it in kind.
 - **Network**: the EKS API accepts only Jay's address and the Hermes server's. The server's address stays out of
-  this public repo, in the GitHub Actions variable `HERMES_API_CIDR`.
+  this public repo, in the GitHub Actions secret `HERMES_API_CIDR`. Not a variable: this repo's run logs are
+  public and print variables in plain text.
 - **Token**: lasts 24 hours. The server renews it every 6 hours, so it keeps working without Jay. The trade-off: someone
   who copied the token could renew it too, but only from one of the allowed addresses. To cut it off, see "Turn it off".
 
@@ -26,10 +27,10 @@ app; think about this before reusing it on a real one.
 Steps 2 to 4 need Jay's yes.
 
 1. Merge, then check that Argo CD created the account: `kubectl -n hermes-readonly get serviceaccount hermes-readonly`.
-2. Set the repository variable `HERMES_API_CIDR` to the server's public address with `/32`. From Jay's Mac, in
+2. Set the repository secret `HERMES_API_CIDR` to the server's public address with `/32`. From Jay's Mac, in
    `terraform/cluster`, export the same value as `TF_VAR_hermes_api_cidr` and plan with `bootstrap_k8s=true`.
    Expect 0 to destroy and the EKS cluster updated in place. Show the plan, wait for the yes, then apply.
-   Later plans from the Mac need the variable too, or they will plan to remove the address.
+   Later plans from the Mac need `TF_VAR_hermes_api_cidr` too, or they will plan to remove the address.
 3. From Jay's Mac, send the scripts and the login to the server. The token is never printed or saved on the Mac:
 
    ```bash
