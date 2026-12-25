@@ -22,7 +22,7 @@ Hermes SRE agent, which comes after Phase 10 so it can be tested on those six in
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing ([workflow](.github/workflows/supply-chain.yml)) | Done |
 | 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Done (Argo CD auto-sync on dev, selfHeal on, prune off; image tags are pinned by a cluster-side override, see k8s/argocd/README.md) |
 | 6 | Admission control and DAST: Kyverno rejects non-compliant pods; OWASP ZAP on every PR | Done, with one open exception. Pod-security policy is enforced (60/60 pass). Image-signature policy is in Audit: ECR access now works through IRSA, but the signatures are stored as OCI referrers, which Kyverno does not read. Cosign verifies them. Follow-up: write signatures in legacy tag format, re-sign, then enforce. ZAP baseline runs on app and k8s PRs |
-| 7 | Observability: Prometheus, Grafana, SLO dashboard, logs | In progress ([#126](https://github.com/AlexJelani/jerney-devsecops/issues/126)). Merged: kube-prometheus-stack, Argo CD and Kyverno dashboards, Telegram alerts, Fluent Bit to CloudWatch through IRSA. Remaining: scrape the backend in the cluster, SLO dashboard, check it all on a live cluster |
+| 7 | Observability: Prometheus, Grafana, SLO dashboard, logs | In progress ([#126](https://github.com/AlexJelani/jerney-devsecops/issues/126)). Merged: kube-prometheus-stack, Argo CD and Kyverno dashboards, Telegram alerts, Fluent Bit to CloudWatch through IRSA. Backend scrape and SLO dashboard are in Git. Remaining: check it all on a live cluster ([runbook](docs/runbooks/phase7-live-check.md)) |
 | 10 | Break and fix: six incidents, each with detection, root cause, fix and a written postmortem | Planned ([#127](https://github.com/AlexJelani/jerney-devsecops/issues/127)) |
 | Hermes SRE agent (replaces 8 and 9) | Read-only agent: reads metrics, logs and `kubectl get`/`describe`, then writes a diagnosis for a human to act on. Tested on the six incidents, with its accuracy recorded | Planned ([#128](https://github.com/AlexJelani/jerney-devsecops/issues/128)) |
 | 11 | Teardown and write-up: AWS bill back to $0, architecture and lessons learned | Planned ([#129](https://github.com/AlexJelani/jerney-devsecops/issues/129)) |
@@ -97,13 +97,26 @@ dashboard from Git (`monitoring/grafana/dashboards/`), so dashboards are reviewe
 | `jerney_db_pool_connections{state}` | PostgreSQL pool connections: total, idle, waiting |
 | `process_*`, `nodejs_*` | CPU, memory, heap, event loop lag, garbage collection |
 
+In the cluster, Prometheus Operator scrapes the same port (`k8s-monitoring/servicemonitors.yaml`), and the
+**Jerney SLOs** dashboard tracks three targets over the last 24 hours, each with its error budget:
+
+| SLO | Good | Target |
+| --- | --- | --- |
+| Availability | `/api/ready` answers 200 through Nginx, backend and database, checked every 30 seconds | 99% |
+| Request success | API requests that did not end in a 5xx | 99% |
+| Latency | API requests without a 5xx that took 250 ms or less | 95% |
+
+Targets and formulas are in `k8s-monitoring/slo-jerney.yaml`.
+
 Security choices:
 
 - Routes are labelled by pattern (`/api/posts/:id`), never by raw URL, so ids and scanner probes cannot
   create unbounded time series. Unknown paths are counted as `unmatched`.
 - `/metrics` is not on the API port, so Nginx (which proxies only `/api/`) never exposes it, and its port is
   not published to the host. Docker networks cannot filter by port, so containers that share a network with
-  the backend can still reach it; in Kubernetes a NetworkPolicy will allow it from Prometheus only.
+  the backend can still reach it; in Kubernetes a NetworkPolicy allows it from Prometheus only (tested in kind on
+  each PR; EKS Auto Mode needs its network policy controller turned on first, see the
+  [live check](docs/runbooks/phase7-live-check.md)).
 - The scrape network (`monitoring`) is internal: no outbound internet. Prometheus and Grafana are published on
   `127.0.0.1` only.
 - Prometheus uses the distroless image (no shell); both run as non-root with read-only root filesystems, all

@@ -19,6 +19,9 @@ spec:
     - name: http
       port: 5000
       targetPort: http
+    - name: metrics        # Prometheus only (network-policies.yaml); Nginx never proxies it
+      port: 9464
+      targetPort: metrics
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -62,9 +65,13 @@ spec:
           ports:
             - name: http
               containerPort: 5000
+            - name: metrics
+              containerPort: 9464
           env:
             - name: PORT
               value: "5000"
+            - name: METRICS_PORT
+              value: "9464"
             - name: DB_HOST
               value: jerney-db
             - name: DB_PORT

@@ -1,5 +1,6 @@
 # Zero-trust pod traffic: deny everything, then allow only the 3-tier path
-#   (any) -> frontend:8080 -> backend:5000 -> db:5432, plus DNS.
+#   (any) -> frontend:8080 -> backend:5000 -> db:5432, plus DNS
+# and Prometheus (monitoring namespace) -> backend:9464 for metrics.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -78,6 +79,27 @@ spec:
               app: jerney-frontend
       ports:
         - {protocol: TCP, port: 5000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-metrics-from-prometheus
+  namespace: jerney
+spec:
+  podSelector:
+    matchLabels:
+      app: jerney-backend
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 9464}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

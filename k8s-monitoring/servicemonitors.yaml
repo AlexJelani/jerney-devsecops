@@ -1,4 +1,5 @@
-# Managed by the monitoring-extras Argo app. Scrape targets and dashboards for Argo CD and Kyverno.
+# Managed by the monitoring-extras Argo app. Scrape targets and dashboards for Argo CD and Kyverno,
+# and the scrape target for the jerney backend.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -26,3 +27,18 @@ spec:
   endpoints:
     - port: metrics-port
       interval: 60s
+---
+# job="jerney-backend" (the Service name), the same label as in the local Compose stack.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: jerney-backend
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector: {matchNames: [jerney]}
+  selector:
+    matchLabels: {app: jerney-backend}
+  endpoints:
+    - port: metrics
+      interval: 30s

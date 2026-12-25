@@ -1,0 +1,23 @@
+# Managed by the monitoring-extras Argo app. Blackbox check of the whole request path from inside
+# the cluster: frontend Nginx -> backend -> PostgreSQL (/api/ready runs a query). It feeds the
+# availability SLO (slo-jerney.yaml). The backend's own metrics can't measure an outage: when the
+# backend or DB is down, requests stop at Nginx and the backend counts nothing.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: jerney-app
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  jobName: jerney-app
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - http://jerney-frontend.jerney.svc.cluster.local/api/ready
+      labels:
+        app: jerney

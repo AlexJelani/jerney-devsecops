@@ -1,0 +1,103 @@
+# Managed by the monitoring-extras Argo app. Service level objectives for the jerney app, as
+# recording rules. The "Jerney SLOs" dashboard (dashboard-slo.yaml) only reads these, so a
+# target is changed here and nowhere else.
+#
+#   slo           good event                                                    target
+#   availability  /api/ready answers 200 through Nginx, backend and DB (30s probe)  99%
+#   requests      API request that did not end in a 5xx                             99%
+#   latency       API request without a 5xx that took 250 ms or less                95%
+#
+# Window: 24 hours, or since Prometheus started if that is shorter. The dev cluster lives for hours
+# and Prometheus keeps 3 days, so a usual 30-day window would never fill.
+# 99% over 24 hours is a budget of 14.4 minutes down.
+#
+# Health checks and unknown paths ("unmatched") are left out of requests and latency: they are not
+# users. With no traffic those two have no value, which is not the same as meeting the target.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jerney-slo
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: jerney-slo
+      interval: 30s
+      rules:
+        - record: jerney:slo_target:ratio
+          labels: {slo: availability}
+          expr: |
+            vector(0.99)
+        - record: jerney:slo_target:ratio
+          labels: {slo: requests}
+          expr: |
+            vector(0.99)
+        - record: jerney:slo_target:ratio
+          labels: {slo: latency}
+          expr: |
+            vector(0.95)
+        - record: jerney:sli:ratio_5m
+          labels: {slo: availability}
+          expr: |
+            avg(avg_over_time(probe_success{job="jerney-app"}[5m]))
+        - record: jerney:sli:ratio_5m
+          labels: {slo: requests}
+          expr: |
+            1 - (
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code=~"5.."}[5m])) or vector(0))
+              /
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched"}[5m])) > 0)
+            )
+        - record: jerney:sli:ratio_5m
+          labels: {slo: latency}
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5..", le="0.25"}[5m]))
+            /
+            (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5.."}[5m])) > 0)
+        - record: jerney:sli:ratio_1h
+          labels: {slo: availability}
+          expr: |
+            avg(avg_over_time(probe_success{job="jerney-app"}[1h]))
+        - record: jerney:sli:ratio_1h
+          labels: {slo: requests}
+          expr: |
+            1 - (
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code=~"5.."}[1h])) or vector(0))
+              /
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched"}[1h])) > 0)
+            )
+        - record: jerney:sli:ratio_1h
+          labels: {slo: latency}
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5..", le="0.25"}[1h]))
+            /
+            (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5.."}[1h])) > 0)
+        - record: jerney:sli:ratio_1d
+          labels: {slo: availability}
+          expr: |
+            avg(avg_over_time(probe_success{job="jerney-app"}[1d]))
+        - record: jerney:sli:ratio_1d
+          labels: {slo: requests}
+          expr: |
+            1 - (
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code=~"5.."}[1d])) or vector(0))
+              /
+              (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched"}[1d])) > 0)
+            )
+        - record: jerney:sli:ratio_1d
+          labels: {slo: latency}
+          expr: |
+            sum(rate(http_request_duration_seconds_bucket{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5..", le="0.25"}[1d]))
+            /
+            (sum(rate(http_request_duration_seconds_count{job="jerney-backend", route!~"/api/(health|ready)|unmatched", status_code!~"5.."}[1d])) > 0)
+        # Share of allowed failures spent: burn rate 1 uses exactly the whole budget in 24 hours.
+        - record: jerney:slo_burn_rate:ratio_5m
+          expr: |
+            (1 - jerney:sli:ratio_5m) / (1 - jerney:slo_target:ratio)
+        - record: jerney:slo_burn_rate:ratio_1h
+          expr: |
+            (1 - jerney:sli:ratio_1h) / (1 - jerney:slo_target:ratio)
+        # 1 = untouched, 0 = all spent, below 0 = target missed.
+        - record: jerney:slo_error_budget_remaining:ratio_1d
+          expr: |
+            1 - (1 - jerney:sli:ratio_1d) / (1 - jerney:slo_target:ratio)
