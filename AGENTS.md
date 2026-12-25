@@ -33,7 +33,7 @@ _Last updated 2026-12-25 by Claude Code._
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
-| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** for the Phase 7 live check; destroy it after (live check runbook, step 6). Bring it up with the workflow's `apply`, which waits for Jay. Argo CD and its apps are in Terraform behind `bootstrap_k8s` (#125). |
+| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** and **stays up: Jay said on 2026-12-25 not to destroy it**. If Jay asks for a destroy, use the live check runbook, step 6. Bring it up with the workflow's `apply`, which waits for Jay. Argo CD, its apps (`bootstrap_k8s`, #125) and jerney were installed on 2026-12-25. |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
 ## Roadmap
@@ -69,8 +69,9 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #39 Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
 | #40 Delete both HCP workspaces; check the HCP audit trail | Jay | Tokens, `TF_API_TOKEN` and the `hcp-runs` environment were removed 2026-12-19 |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | The new workflow has now run applies, so this is unblocked |
-| #126 Finish Phase 7 | Next agent | Only the live check is left: `docs/runbooks/phase7-live-check.md`. Needs the cluster up (Jay approves) |
-| Confirm NetworkPolicies on EKS | With the live check | Terraform now turns enforcement on (`amazon-vpc-cni` ConfigMap, `bootstrap_k8s`). First run on EKS: test DNS, live check runbook step 3 |
+| #126 Finish Phase 7 | Claude Code | Live check under way. Passed: backend metrics, SLO rules, network rules, CloudWatch logs. Left: apply the Argo CD memory requests (Jay approves), uptime probe, SLO dashboard in Grafana, Telegram test |
+| Kyverno gets 401 from ECR | Not started | Image signature checks can't read the images. The policy is in Audit, so nothing is blocked. Likely cause, not confirmed: the reports controller has no ECR role. Probably needs an IAM change (Jay approves) |
+| Two backend pods collide creating tables | Not started | Seen on first start on EKS; they recovered. Candidate for Phase 10 |
 | Backend exits when Postgres restarts | Not started | `backend/src/db.js` has no `pool.on('error')` handler, so a dropped idle connection kills the process. `/api/ready` was meant to handle this without restarts. Reproduced locally 2026-12-25 |
 | #127 Phase 10, #128 Hermes SRE agent, #129 Phase 11 | Not started | In that order, after #126 |
 
@@ -78,6 +79,7 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: first live check on EKS. Argo CD had no memory requests, so the only node ran out of memory and pods restarted: requests and memory limits added in `k8s/argocd/values.yaml`. blackbox-exporter changed from 12.2.0 (missing from the chart index) to 12.1.1. Not applied yet. NetworkPolicies and DNS confirmed working on EKS.
 - 2026-12-25, Claude Code: `enable_cluster_creator_admin_permissions` turned off. It made the read-only CI plan role a cluster admin and would clash with Jay's own entry in the bootstrap apply. Destroy order after a bootstrap added to the live check runbook (step 6). Cluster is UP since 05:31 UTC for the Phase 7 live check.
 - 2026-12-25, Claude Code: NetworkPolicy enforcement turned on for EKS Auto Mode (ConfigMap in `terraform/cluster/argocd.tf`), service range pinned to 172.20.0.0/16 and DNS allowed to 172.20.0.10. Not applied; nothing run against AWS.
 - 2026-12-25, Claude Code: Phase 7 backend scrape (metrics port, ServiceMonitor, NetworkPolicy), app probe through the frontend, SLO recording rules and the "Jerney SLOs" dashboard, live check runbook. Tested locally and in kind; nothing run against AWS or the cluster.

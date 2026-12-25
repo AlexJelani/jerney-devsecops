@@ -4,12 +4,53 @@
 # Access is port-forward only: the server is ClusterIP, no Ingress, no LoadBalancer.
 # Images are pinned by tag and sha256 digest. Dex (SSO) is off: the admin login is the
 # only login, so there is no ghcr.io image to pin.
+#
+# Memory requests matter here: EKS Auto Mode sizes nodes from requests alone. With none set, it put
+# everything on one 4 GiB node, which ran out of memory. There is no CPU limit, so syncs aren't slowed.
 
 global:
   image:
     tag: "v3.6.6@sha256:f9e5538c04b2939ba54b4b880af4eeefd5cd8a87b4c64c8eb7bafb2e7fa057dc"
 
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 1536Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+applicationSet:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+notifications:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
 redis:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
   image:
     tag: "8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763"
 
@@ -17,6 +58,12 @@ dex:
   enabled: false
 
 server:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
   service:
     type: ClusterIP
   ingress:

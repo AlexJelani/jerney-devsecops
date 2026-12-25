@@ -143,7 +143,7 @@ applications:
     source:
       repoURL: https://prometheus-community.github.io/helm-charts
       chart: prometheus-blackbox-exporter
-      targetRevision: 12.2.0
+      targetRevision: 12.1.1
       helm:
         values: "# Stable Service name for the Probe: blackbox-exporter.monitoring.svc:9115\nfullnameOverride: blackbox-exporter\nconfig:\n  modules:\n    http_2xx:\n      prober: http\n      timeout: 5s\n\
           \      http:\n        preferred_ip_protocol: ip4\n        valid_status_codes: [200]\n        follow_redirects: false\nresources:\n  requests:\n    cpu: 10m\n    memory: 32Mi\n  limits:\n    memory:\
