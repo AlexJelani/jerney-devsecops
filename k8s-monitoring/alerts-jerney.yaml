@@ -49,6 +49,21 @@ spec:
           annotations:
             summary: "Jerney backend pod {{ $labels.pod }} is crash-looping"
             description: "Container backend in pod {{ $labels.pod }} restarted 3 or more times in 10 minutes, or is in CrashLoopBackOff."
+    - name: jerney-app
+      rules:
+        # What a user sees: frontend Nginx -> backend Service -> backend -> PostgreSQL. The pod alerts above
+        # stay quiet when the pods are healthy but unreachable (docs/incidents/2026-12-25-backend-service-selector.md).
+        # Alertmanager mutes this one while a more specific alert explains the outage.
+        - alert: JerneyAppUnreachable
+          expr: |
+            probe_success{job="jerney-app"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: "Jerney is not working for users"
+            description: "GET /api/ready through the frontend has failed for 2 minutes. If the pods are healthy, check the jerney-backend Service, its endpoints and the NetworkPolicies."
     - name: jerney-frontend
       rules:
         - alert: JerneyFrontendProbeFailed

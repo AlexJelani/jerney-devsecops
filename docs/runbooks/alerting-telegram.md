@@ -11,6 +11,7 @@ Identity. Nothing secret is in git.
 | `JerneyBackendDown` | backend Deployment has 0 available pods for 2m | critical |
 | `JerneyBackendPodNotReady` | a backend pod fails readiness (`/api/ready`, checks the DB) for 5m | warning |
 | `JerneyBackendCrashLooping` | backend container restarts 3+ times in 10m, or is in CrashLoopBackOff | critical |
+| `JerneyAppUnreachable` | GET `/api/ready` through the frontend, backend Service and database fails for 2m, and neither `JerneyBackendDown` nor `JerneyFrontendProbeFailed` explains it | critical |
 | `JerneyFrontendProbeFailed` | blackbox GET of `jerney-frontend/healthz` fails for 2m | critical |
 | `JerneyFrontendProbeMissing` | no probe results for 10m (blackbox exporter or Probe broken) | warning |
 
@@ -98,7 +99,7 @@ selfHeal off for the jerney app first, and put it back afterwards.
 
 selfHeal off isn't enough if Argo CD still has a newer commit to deploy: it will sync that commit and undo the test
 ([incident 1](../incidents/2026-12-25-backend-scaled-to-zero.md)). First check that the last synced commit is the latest
-`main`, sync the app if it isn't, and don't merge anything during the test:
+`main`, sync the app if it isn't, and don't merge anything during the test. Log in to Grafana now too, not during the outage:
 
 ```bash
 git fetch -q origin main && git rev-parse origin/main
@@ -143,6 +144,12 @@ kubectl -n jerney scale deploy/jerney-backend --replicas=0
 
 ```bash
 kubectl -n jerney scale statefulset/jerney-db --replicas=0
+```
+
+**App unreachable, pods healthy** (`JerneyAppUnreachable` after 2m; the Service points at no pods):
+
+```bash
+kubectl -n jerney patch service jerney-backend -p '{"spec":{"selector":{"app":"jerney-backend-v2"}}}'
 ```
 
 **Frontend probe** (`JerneyFrontendProbeFailed` after 2m):
