@@ -10,7 +10,8 @@ infrastructure as code, hardened containers, Kubernetes on AWS EKS, a security-f
 
 ## Roadmap
 
-Twelve phases, each landing as one reviewed pull request.
+Phases are listed in the order they are built. Phases 8 (AIOps agent) and 9 (AI security) were merged into one
+Hermes SRE agent, which comes after Phase 10 so it can be tested on those six incidents.
 
 | Phase | Goal | Status |
 | --- | --- | --- |
@@ -21,11 +22,10 @@ Twelve phases, each landing as one reviewed pull request.
 | 4 | Supply chain: images pushed to ECR via GitHub OIDC, Syft SBOM, Cosign signing ([workflow](.github/workflows/supply-chain.yml)) | Done |
 | 5 | Kubernetes and GitOps: restricted Pod Security, default-deny NetworkPolicies, Argo CD delivery | Done (Argo CD auto-sync on dev, selfHeal on, prune off; image tags are pinned by a cluster-side override, see k8s/argocd/README.md) |
 | 6 | Admission control and DAST: Kyverno rejects non-compliant pods; OWASP ZAP on every PR | Done, with one open exception. Pod-security policy is enforced (60/60 pass). Image-signature policy is in Audit: ECR access now works through IRSA, but the signatures are stored as OCI referrers, which Kyverno does not read. Cosign verifies them. Follow-up: write signatures in legacy tag format, re-sign, then enforce. ZAP baseline runs on app and k8s PRs |
-| 7 | Observability: kube-prometheus-stack, Grafana dashboards, Fluent Bit to CloudWatch with Pod Identity | Planned |
-| 8 | AIOps agent: a Bedrock agent that diagnoses failures from logs, metrics and cluster health | Planned |
-| 9 | AI security: AI-assisted triage of scanner findings, and promptfoo tests that attack the AI itself | Planned |
-| 10 | Break and fix: six incidents, each with detection, root cause and fix | Planned |
-| 11 | Teardown and write-up: AWS bill back to $0, architecture and lessons learned | Planned |
+| 7 | Observability: Prometheus, Grafana, SLO dashboard, logs | In progress ([#126](https://github.com/AlexJelani/jerney-devsecops/issues/126)). Merged: kube-prometheus-stack, Argo CD and Kyverno dashboards, Telegram alerts, Fluent Bit to CloudWatch through IRSA. Remaining: scrape the backend in the cluster, SLO dashboard, check it all on a live cluster |
+| 10 | Break and fix: six incidents, each with detection, root cause, fix and a written postmortem | Planned ([#127](https://github.com/AlexJelani/jerney-devsecops/issues/127)) |
+| Hermes SRE agent (replaces 8 and 9) | Read-only agent: reads metrics, logs and `kubectl get`/`describe`, then writes a diagnosis for a human to act on. Tested on the six incidents, with its accuracy recorded | Planned ([#128](https://github.com/AlexJelani/jerney-devsecops/issues/128)) |
+| 11 | Teardown and write-up: AWS bill back to $0, architecture and lessons learned | Planned ([#129](https://github.com/AlexJelani/jerney-devsecops/issues/129)) |
 
 No AWS keys are stored anywhere: CI and Terraform reach AWS through OIDC. Nothing is exposed on a public
 load balancer; services are reached with `kubectl port-forward`. The upstream manual EC2 deployment script
