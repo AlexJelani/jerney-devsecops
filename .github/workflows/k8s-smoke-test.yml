@@ -9,6 +9,8 @@ on:
       - "k8s/**"
       - "backend/**"
       - "frontend/**"
+      - "k8s-monitoring/hermes-readonly.yaml"
+      - "scripts/hermes/**"
       - ".github/workflows/k8s-smoke-test.yml"
   workflow_dispatch:
 
@@ -123,6 +125,25 @@ jobs:
             exit 1
           fi
           echo "Prometheus can scrape; the frontend is blocked as expected."
+
+      - name: Hermes access check (view-only, no Secrets, no changes)
+        # Issues a real token the way the runbook does, then proves what it can and can't do.
+        run: |
+          kubectl create namespace argocd
+          kubectl apply -f k8s-monitoring/hermes-readonly.yaml
+          cp -r scripts/hermes "$RUNNER_TEMP/hermes"
+          sed -i 's/^CLUSTER_NAME=.*/CLUSTER_NAME=kind-jerney/' "$RUNNER_TEMP/hermes/settings.env"
+          umask 077
+          export HERMES_KUBECONFIG="$RUNNER_TEMP/hermes-kubeconfig"
+          "$RUNNER_TEMP/hermes/make-kubeconfig.sh" > "$HERMES_KUBECONFIG"
+          "$RUNNER_TEMP/hermes/renew-token.sh"
+          KUBECONFIG="$HERMES_KUBECONFIG" "$RUNNER_TEMP/hermes/check-access.sh"
+          kubectl --kubeconfig "$HERMES_KUBECONFIG" -n jerney logs deploy/jerney-backend --tail=1
+          if kubectl --kubeconfig "$HERMES_KUBECONFIG" -n jerney get secret jerney-db-credentials > /dev/null; then
+            echo "::error::the Hermes account can read Secrets"
+            exit 1
+          fi
+          rm -f "$HERMES_KUBECONFIG"
 
       - name: Pod security check (all pods non-root, read-only root filesystem)
         run: |

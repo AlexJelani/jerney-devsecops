@@ -51,3 +51,14 @@ variable "api_allowed_cidrs" {
   type        = list(string)
   default     = ["133.149.94.28/32"]
 }
+
+variable "hermes_api_cidr" {
+  description = "The Hermes server's address (one IPv4, /32), allowed to reach the EKS API endpoint for its view-only login (docs/runbooks/hermes-readonly.md). Set from the GitHub Actions variable HERMES_API_CIDR; not committed. Empty means no access."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.hermes_api_cidr == "" || (can(cidrhost(var.hermes_api_cidr, 0)) && can(regex("^[0-9.]+/32$", var.hermes_api_cidr)))
+    error_message = "hermes_api_cidr must be a single IPv4 address with /32, or empty."
+  }
+}

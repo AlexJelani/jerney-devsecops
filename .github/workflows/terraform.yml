@@ -63,6 +63,8 @@ env:
   TF_INPUT: "false"
   # The cluster root's EKS admin access entry (Jay's Identity Center role ARN).
   TF_VAR_jay_iam_principal_arn: ${{ vars.EKS_ADMIN_PRINCIPAL_ARN }}
+  # The Hermes server's address for its view-only cluster login (docs/runbooks/hermes-readonly.md).
+  TF_VAR_hermes_api_cidr: ${{ vars.HERMES_API_CIDR }}
 
 jobs:
   setup:
