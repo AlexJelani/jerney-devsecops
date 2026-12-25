@@ -33,7 +33,7 @@ _Last updated 2026-12-25 by Claude Code._
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
-| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** and **stays up: Jay said on 2026-12-25 not to destroy it**. If Jay asks for a destroy, use the live check runbook, step 6. Argo CD, its apps (`bootstrap_k8s`, #125) and jerney are installed and healthy on two nodes. **While Argo CD is installed, don't run or approve the workflow's cluster `apply`:** CI has `bootstrap_k8s=false`, so it would plan to remove Argo CD. Cluster applies run from Jay's Mac with `bootstrap_k8s=true`, after Jay's yes. |
+| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** and **stays up: Jay said on 2026-12-25 not to destroy it**. If Jay asks for a destroy, use the live check runbook, step 6. Argo CD, its apps (`bootstrap_k8s`, #125) and jerney are installed and healthy on two nodes. **While Argo CD is installed, don't run or approve the workflow's cluster `apply`:** GitHub can't reach the cluster API, so its plan times out before anything can be applied. Plans on pull requests compare with the last saved state instead. Cluster applies run from Jay's Mac with `bootstrap_k8s=true`, after Jay's yes. |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
 ## Roadmap
@@ -44,7 +44,7 @@ Jay set this order on 2026-12-25. Work top to bottom; start a phase only when Ja
 | --- | --- | --- | --- |
 | 1 | Phase 7, observability: Prometheus, Grafana, SLO dashboard, logs | #126 | Live check passed 2026-12-25. Remaining: Jay confirms an alert arrived in Telegram |
 | 2 | Phase 10, break and fix: six incidents, each with detection, root cause, fix and a written postmortem | #127 | Planned |
-| 3 | Hermes SRE agent (replaces phases 8 and 9): read-only metrics, logs and `kubectl get`/`describe`; writes a diagnosis for a human to act on; tested on the six incidents, accuracy recorded | #128 | Planned |
+| 3 | Hermes SRE agent (replaces phases 8 and 9): read-only metrics, logs and `kubectl get`/`describe`; writes a diagnosis for a human to act on; tested on the six incidents, accuracy recorded | #128 | Access started early at Jay's request (2026-12-25): [runbook](docs/runbooks/hermes-readonly.md). The test on the six incidents still comes after Phase 10 |
 | 4 | Phase 11, teardown and write-up | #129 | Planned |
 
 The old Phase 8 (Bedrock agent) and Phase 9 (AI triage, promptfoo) are dropped. Don't build them.
@@ -73,12 +73,14 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | Kyverno gets 401 from ECR | Not started | Image signature checks can't read the images. The policy is in Audit, so nothing is blocked. Likely cause, not confirmed: the reports controller has no ECR role. Probably needs an IAM change (Jay approves) |
 | Two backend pods collide creating tables | Not started | Seen on first start on EKS; they recovered. Candidate for Phase 10 |
 | Backend exits when Postgres restarts | Not started | `backend/src/db.js` has no `pool.on('error')` handler, so a dropped idle connection kills the process. `/api/ready` was meant to handle this without restarts. Reproduced locally 2026-12-25 |
-| #127 Phase 10, #128 Hermes SRE agent, #129 Phase 11 | Not started | In that order, after #126 |
+| Connect Hermes to the cluster, read-only (#128) | Claude Code | Permissions and scripts are in Git. Left: set `HERMES_API_CIDR`, plan and apply from Jay's Mac (Jay approves), then the runbook's steps 3 to 5 |
+| #127 Phase 10, #128 Hermes SRE agent (scoring), #129 Phase 11 | Not started | In that order, after #126 |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: view-only cluster access for Hermes (#128): ServiceAccount and RBAC in `k8s-monitoring/hermes-readonly.yaml`, scripts in `scripts/hermes/`, optional `hermes_api_cidr` in Terraform, runbook. No AWS access, no Secrets, no write access except renewing its own 24-hour token. Checked against a local Kubernetes API server and in kind; not connected yet.
 - 2026-12-25, Claude Code: PR #135 applied to `jerney-dev` with Jay's yes (0 added, 2 changed, 0 destroyed). EKS added a second `c6a.large`; all 7 apps Synced and Healthy, no restarts since. Uptime probes UP, 15 SLO rules without errors, SLO dashboard queries return data. The "Backend down" test was not run; suggested for Phase 10.
 - 2026-12-25, Claude Code: first live check on EKS. Argo CD had no memory requests, so the only node ran out of memory and pods restarted: requests and memory limits added in `k8s/argocd/values.yaml`. blackbox-exporter changed from 12.2.0 (missing from the chart index) to 12.1.1. Not applied yet. NetworkPolicies and DNS confirmed working on EKS.
 - 2026-12-25, Claude Code: `enable_cluster_creator_admin_permissions` turned off. It made the read-only CI plan role a cluster admin and would clash with Jay's own entry in the bootstrap apply. Destroy order after a bootstrap added to the live check runbook (step 6). Cluster is UP since 05:31 UTC for the Phase 7 live check.

@@ -63,6 +63,8 @@ env:
   TF_INPUT: "false"
   # The cluster root's EKS admin access entry (Jay's Identity Center role ARN).
   TF_VAR_jay_iam_principal_arn: ${{ vars.EKS_ADMIN_PRINCIPAL_ARN }}
+  # The Hermes server's address for its view-only cluster login (docs/runbooks/hermes-readonly.md).
+  TF_VAR_hermes_api_cidr: ${{ vars.HERMES_API_CIDR }}
 
 jobs:
   setup:
@@ -132,10 +134,21 @@ jobs:
       - name: Plan
         env:
           ACTION: ${{ needs.setup.outputs.action }}
+          EVENT: ${{ github.event_name }}
         run: |
-          destroy_flag=""
-          [ "$ACTION" = "destroy" ] && destroy_flag="-destroy"
-          terraform plan $destroy_flag -lock-timeout=5m -out=tfplan
+          args=(-lock-timeout=5m -out=tfplan)
+          if [ "$ACTION" = "destroy" ]; then args+=(-destroy); fi
+          # While Argo CD is installed, the state holds in-cluster resources, and GitHub can't
+          # reach the cluster API to refresh them. A pull request plan then compares the code with
+          # the last saved state instead of live AWS. Only for pull requests, which never apply.
+          if [ "$EVENT" = "pull_request" ]; then
+            tracked="$(terraform state list || true)"
+            if grep -qE '^(helm_release|kubernetes_)' <<< "$tracked"; then
+              args+=(-refresh=false -var bootstrap_k8s=true)
+              echo "NO_REFRESH=true" >> "$GITHUB_ENV"
+            fi
+          fi
+          terraform plan "${args[@]}"
 
       - name: Summarize
         id: summary
@@ -153,6 +166,10 @@ jobs:
           {
             echo "### ${STACK}: $(wc -l < changes.txt | tr -d ' ') resource change(s), digest \`${digest}\`"
             echo
+            if [ "${NO_REFRESH:-}" = "true" ]; then
+              echo "Compared with the last saved state, not live AWS: GitHub can't reach the cluster API while Argo CD is installed. Drift doesn't show here; the plan from Jay's Mac before an apply is the one to approve."
+              echo
+            fi
             if [ -s changes.txt ]; then
               echo '```'
               cat changes.txt
