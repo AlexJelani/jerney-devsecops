@@ -115,8 +115,7 @@ Security choices:
 - `/metrics` is not on the API port, so Nginx (which proxies only `/api/`) never exposes it, and its port is
   not published to the host. Docker networks cannot filter by port, so containers that share a network with
   the backend can still reach it; in Kubernetes a NetworkPolicy allows it from Prometheus only (tested in kind on
-  each PR; EKS Auto Mode needs its network policy controller turned on first, see the
-  [live check](docs/runbooks/phase7-live-check.md)).
+  each PR, and on EKS in the [live check](docs/runbooks/phase7-live-check.md)).
 - The scrape network (`monitoring`) is internal: no outbound internet. Prometheus and Grafana are published on
   `127.0.0.1` only.
 - Prometheus uses the distroless image (no shell); both run as non-root with read-only root filesystems, all

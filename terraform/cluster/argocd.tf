@@ -26,6 +26,22 @@ provider "kubernetes" {
   token                  = data.aws_eks_cluster_auth.this.token
 }
 
+# Turns on NetworkPolicy enforcement. EKS Auto Mode ignores every NetworkPolicy until this
+# ConfigMap exists (https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html).
+# Created before Argo CD, so the policies are enforced from the first pod.
+resource "kubernetes_config_map_v1" "network_policy_controller" {
+  count = var.bootstrap_k8s ? 1 : 0
+
+  metadata {
+    name      = "amazon-vpc-cni"
+    namespace = "kube-system"
+  }
+
+  data = {
+    "enable-network-policy-controller" = "true"
+  }
+}
+
 resource "helm_release" "argocd" {
   count = var.bootstrap_k8s ? 1 : 0
 
@@ -36,6 +52,8 @@ resource "helm_release" "argocd" {
   namespace        = "argocd"
   create_namespace = true
   values           = [file("${path.module}/../../k8s/argocd/values.yaml")]
+
+  depends_on = [kubernetes_config_map_v1.network_policy_controller]
 }
 
 resource "helm_release" "argocd_apps" {

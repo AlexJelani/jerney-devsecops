@@ -26,6 +26,11 @@ spec:
           podSelector:
             matchLabels:
               k8s-app: kube-dns
+        # EKS Auto Mode runs CoreDNS on each node, not as pods, so the selector above matches
+        # nothing there. This is its fixed address: .10 of the service range in
+        # terraform/cluster/eks.tf. The selector is for kind and other clusters.
+        - ipBlock:
+            cidr: 172.20.0.10/32
       ports:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
