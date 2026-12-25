@@ -94,7 +94,18 @@ curl -s -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' 
 ```
 
 The tests below change the cluster by hand, which Argo CD's selfHeal would undo at once. Turn
-selfHeal off for the jerney app first, and put it back afterwards:
+selfHeal off for the jerney app first, and put it back afterwards.
+
+selfHeal off isn't enough if Argo CD still has a newer commit to deploy: it will sync that commit and undo the test
+([incident 1](../incidents/2026-12-25-backend-scaled-to-zero.md)). First check that the last synced commit is the latest
+`main`, sync the app if it isn't, and don't merge anything during the test:
+
+```bash
+git fetch -q origin main && git rev-parse origin/main
+kubectl -n argocd get application jerney -o jsonpath='{.status.operationState.syncResult.revision}{"\n"}'
+```
+
+Then:
 
 ```bash
 kubectl -n argocd patch application jerney --type merge \

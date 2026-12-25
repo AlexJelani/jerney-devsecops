@@ -29,7 +29,7 @@ _Last updated 2026-12-25 by Claude Code._
 
 | Area | State |
 | --- | --- |
-| Phases | 0–6 done (Phase 6 has one open exception: the image-signature policy is still in Audit). Phase 7 in progress. See [Roadmap](#roadmap) and the README table. |
+| Phases | 0–6 done (Phase 6 has one open exception: the image-signature policy is still in Audit). Phase 7 done 2026-12-25. Phase 10 in progress. See [Roadmap](#roadmap) and the README table. |
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
@@ -42,8 +42,8 @@ Jay set this order on 2026-12-25. Work top to bottom; start a phase only when Ja
 
 | Order | Phase | Issue | State |
 | --- | --- | --- | --- |
-| 1 | Phase 7, observability: Prometheus, Grafana, SLO dashboard, logs | #126 | Live check passed 2026-12-25. Remaining: Jay confirms an alert arrived in Telegram |
-| 2 | Phase 10, break and fix: six incidents, each with detection, root cause, fix and a written postmortem | #127 | Planned |
+| 1 | Phase 7, observability: Prometheus, Grafana, SLO dashboard, logs | #126 | Done 2026-12-25 |
+| 2 | Phase 10, break and fix: six incidents, each with detection, root cause, fix and a written postmortem | #127 | In progress: 1 of 6 done ([postmortems](docs/incidents/README.md)). Drills run from Jay's Mac, one at a time, each with Jay's yes |
 | 3 | Hermes SRE agent (replaces phases 8 and 9): read-only metrics, logs and `kubectl get`/`describe`; writes a diagnosis for a human to act on; tested on the six incidents, accuracy recorded | #128 | Connected early at Jay's request, view-only, since 2026-12-25: [runbook](docs/runbooks/hermes-readonly.md). The test on the six incidents still comes after Phase 10 |
 | 4 | Phase 11, teardown and write-up | #129 | Planned |
 
@@ -69,17 +69,18 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | #39 Rotate the Snyk token | Jay | It may have been in HCP-held state. Command in `terraform/README.md` ("The Snyk token") |
 | #40 Delete both HCP workspaces; check the HCP audit trail | Jay | Tokens, `TF_API_TOKEN` and the `hcp-runs` environment were removed 2026-12-19 |
 | #41 Delete the `jerney-hcp-terraform` IAM role | Jay's yes | The new workflow has now run applies, so this is unblocked |
-| #126 Finish Phase 7 | Jay | Confirm that one of the 2026-12-25 alerts is in Telegram (Alertmanager sent 4, 0 failed), then close the issue |
 | Kyverno gets 401 from ECR | Not started | Image signature checks can't read the images. The policy is in Audit, so nothing is blocked. Likely cause, not confirmed: the reports controller has no ECR role. Probably needs an IAM change (Jay approves) |
 | Two backend pods collide creating tables | Not started | Seen on first start on EKS; they recovered. Candidate for Phase 10 |
 | Backend exits when Postgres restarts | Not started | `backend/src/db.js` has no `pool.on('error')` handler, so a dropped idle connection kills the process. `/api/ready` was meant to handle this without restarts. Reproduced locally 2026-12-25 |
-| Hermes answers live questions from Telegram (#128) | Jay | Connected read-only on 2026-12-25; tested from its own CLI, not yet from Telegram. It can't read Kyverno policies, so it can't confirm Audit mode |
-| #127 Phase 10, #128 Hermes SRE agent (scoring), #129 Phase 11 | Not started | In that order, after #126 |
+| Pods don't all fit if one node fails (`KubeMemoryOvercommit`) | Not started | Warning firing on 2026-12-25, two nodes |
+| #127 Phase 10, incidents 2 to 6 | Claude Code | Before a drill: jerney's last sync is the latest `main`, and nobody merges during it. Turn self-heal back on afterwards. Drill 5 needs the Kyverno ECR fix first |
+| #128 Hermes SRE agent (scoring), #129 Phase 11 | Not started | After #127. Scores are in each postmortem |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: Phase 10 incident 1, backend scaled to zero ([postmortem](docs/incidents/2026-12-25-backend-scaled-to-zero.md)). Alert in Telegram in about 3 minutes, which also finished Phase 7 (#126 closed). Argo CD restored the backend early, because it had undeployed commits. Hermes found the cause from Telegram with its view-only login. Self-heal is back on.
 - 2026-12-25, Claude Code: Hermes connected to `jerney-dev`, view-only (PR #137), applied from Jay's Mac with Jay's yes: 0 added, 1 changed, 0 destroyed. 25 of 25 access checks passed; the token renews every 6 hours. This PR moves `HERMES_API_CIDR` and `EKS_ADMIN_PRINCIPAL_ARN` from Actions variables to secrets and masks the account ID in Terraform run logs, because this repo's logs are public. Both secrets must exist before a cluster plan runs, or the plan would show the Hermes address being removed.
 - 2026-12-25, Claude Code: view-only cluster access for Hermes (#128): ServiceAccount and RBAC in `k8s-monitoring/hermes-readonly.yaml`, scripts in `scripts/hermes/`, optional `hermes_api_cidr` in Terraform, runbook. No AWS access, no Secrets, no write access except renewing its own 24-hour token. Checked against a local Kubernetes API server and in kind; not connected yet.
 - 2026-12-25, Claude Code: PR #135 applied to `jerney-dev` with Jay's yes (0 added, 2 changed, 0 destroyed). EKS added a second `c6a.large`; all 7 apps Synced and Healthy, no restarts since. Uptime probes UP, 15 SLO rules without errors, SLO dashboard queries return data. The "Backend down" test was not run; suggested for Phase 10.
