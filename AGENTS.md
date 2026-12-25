@@ -43,7 +43,7 @@ Jay set this order on 2026-12-25. Work top to bottom; start a phase only when Ja
 | Order | Phase | Issue | State |
 | --- | --- | --- | --- |
 | 1 | Phase 7, observability: Prometheus, Grafana, SLO dashboard, logs | #126 | Done 2026-12-25 |
-| 2 | Phase 10, break and fix: six incidents, each with detection, root cause, fix and a written postmortem | #127 | In progress: 1 of 6 done ([postmortems](docs/incidents/README.md)). Drills run from Jay's Mac, one at a time, each with Jay's yes |
+| 2 | Phase 10, break and fix: six incidents, each with detection, root cause, fix and a written postmortem | #127 | In progress: 2 of 6 done ([postmortems](docs/incidents/README.md)). Drills run from Jay's Mac, one at a time, each with Jay's yes |
 | 3 | Hermes SRE agent (replaces phases 8 and 9): read-only metrics, logs and `kubectl get`/`describe`; writes a diagnosis for a human to act on; tested on the six incidents, accuracy recorded | #128 | Connected early at Jay's request, view-only, since 2026-12-25: [runbook](docs/runbooks/hermes-readonly.md). The test on the six incidents still comes after Phase 10 |
 | 4 | Phase 11, teardown and write-up | #129 | Planned |
 
@@ -73,13 +73,14 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 | Two backend pods collide creating tables | Not started | Seen on first start on EKS; they recovered. Candidate for Phase 10 |
 | Backend exits when Postgres restarts | Not started | `backend/src/db.js` has no `pool.on('error')` handler, so a dropped idle connection kills the process. `/api/ready` was meant to handle this without restarts. Reproduced locally 2026-12-25 |
 | Pods don't all fit if one node fails (`KubeMemoryOvercommit`) | Not started | Warning firing on 2026-12-25, two nodes |
-| #127 Phase 10, incidents 2 to 6 | Claude Code | Before a drill: jerney's last sync is the latest `main`, and nobody merges during it. Turn self-heal back on afterwards. Drill 5 needs the Kyverno ECR fix first |
+| #127 Phase 10, incidents 3 to 6 | Claude Code | Before a drill: jerney's last sync is the latest `main`, and nobody merges during it. Turn self-heal back on afterwards. Repeat incident 2 once to prove `JerneyAppUnreachable` reaches Telegram. Drill 5 needs the Kyverno ECR fix first |
 | #128 Hermes SRE agent (scoring), #129 Phase 11 | Not started | After #127. Scores are in each postmortem |
 
 ## Handoff log
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-25, Claude Code: Phase 10 incident 2, backend Service selecting no pods ([postmortem](docs/incidents/2026-12-25-backend-service-selector.md)). No alert fired, so this PR adds `JerneyAppUnreachable`. Hermes found the cause on the live outage. Jay fixed it by turning self-heal back on. The new alert is unit-tested, not yet seen in Telegram.
 - 2026-12-25, Claude Code: Phase 10 incident 1, backend scaled to zero ([postmortem](docs/incidents/2026-12-25-backend-scaled-to-zero.md)). Alert in Telegram in about 3 minutes, which also finished Phase 7 (#126 closed). Argo CD restored the backend early, because it had undeployed commits. Hermes found the cause from Telegram with its view-only login. Self-heal is back on.
 - 2026-12-25, Claude Code: Hermes connected to `jerney-dev`, view-only (PR #137), applied from Jay's Mac with Jay's yes: 0 added, 1 changed, 0 destroyed. 25 of 25 access checks passed; the token renews every 6 hours. This PR moves `HERMES_API_CIDR` and `EKS_ADMIN_PRINCIPAL_ARN` from Actions variables to secrets and masks the account ID in Terraform run logs, because this repo's logs are public. Both secrets must exist before a cluster plan runs, or the plan would show the Hermes address being removed.
 - 2026-12-25, Claude Code: view-only cluster access for Hermes (#128): ServiceAccount and RBAC in `k8s-monitoring/hermes-readonly.yaml`, scripts in `scripts/hermes/`, optional `hermes_api_cidr` in Terraform, runbook. No AWS access, no Secrets, no write access except renewing its own 24-hour token. Checked against a local Kubernetes API server and in kind; not connected yet.
