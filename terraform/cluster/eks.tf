@@ -15,11 +15,12 @@ module "eks" {
   # unset, EKS picks a range itself. Changing this replaces the cluster.
   cluster_service_ipv4_cidr = "172.20.0.0/16"
 
-  # Public endpoint, restricted to the owner's address (var.api_allowed_cidrs). Replaces the
+  # Public endpoint, restricted to the owner's address (var.api_allowed_cidrs) and,
+  # if set, the Hermes server's (var.hermes_api_cidr, view-only login). Replaces the
   # bastion/SSM tunnel. This is an explicit exception to CLAUDE.md's no-public-endpoint default,
   # approved by the owner for a dev cluster. Private access stays on for in-VPC nodes.
   cluster_endpoint_public_access       = true
-  cluster_endpoint_public_access_cidrs = var.api_allowed_cidrs
+  cluster_endpoint_public_access_cidrs = concat(var.api_allowed_cidrs, local.hermes_api_cidrs)
   cluster_endpoint_private_access      = true
 
   # EKS Auto Mode: AWS runs the node pools; no managed node groups or launch
