@@ -25,7 +25,7 @@ is shared between them.
 
 ## Current state
 
-_Last updated 2026-12-25 by Claude Code._
+_Last updated 2026-12-28 by Claude Code._
 
 | Area | State |
 | --- | --- |
@@ -33,7 +33,7 @@ _Last updated 2026-12-25 by Claude Code._
 | Terraform | **Off HCP Terraform since 2026-12-10** (HCP was breached on 2026-12-09). State is in S3 bucket `jerney-devsecops-tfstate`; runs go through `.github/workflows/terraform.yml`. Plans on `main` pass for both roots. |
 | State bucket | Created and in use. Its policy fix is applied in AWS; the matching code is PR #37. Applied locally by Jay only. |
 | Foundation (`terraform/foundation`) | Up in AWS (ECR, KMS, GitHub OIDC, `jerney-tf-plan`, `jerney-tf-apply`). State rebuilt from AWS by import; no drift. |
-| Cluster (`terraform/cluster`) | **Up since 2026-12-25 05:31 UTC** and **stays up: Jay said on 2026-12-25 not to destroy it**. If Jay asks for a destroy, use the live check runbook, step 6. Argo CD, its apps (`bootstrap_k8s`, #125) and jerney are installed and healthy on two nodes. **While Argo CD is installed, don't run or approve the workflow's cluster `apply`:** GitHub can't reach the cluster API, so its plan times out before anything can be applied. Plans on pull requests compare with the last saved state instead. Cluster applies run from Jay's Mac with `bootstrap_k8s=true`, after Jay's yes. |
+| Cluster (`terraform/cluster`) | **Down since 2026-12-28 02:39 UTC**, destroyed from Jay's Mac at Jay's request; the state is empty. Bring it up only with Jay's yes. Jay also asked for a destroy every night (`.github/workflows/nightly-destroy.yml`; it works only after the setup in `terraform/README.md`). To destroy by hand, use the live check runbook, step 6. **While Argo CD is installed, don't run or approve the workflow's cluster `apply` or `destroy`:** GitHub can't reach the cluster API, so the plan times out. Plans on pull requests compare with the last saved state instead. Cluster applies with Argo CD run from Jay's Mac with `bootstrap_k8s=true`, after Jay's yes. |
 | HCP Terraform | Gone from the repo. `hcp-cluster-run.yml` and the `TF_API_TOKEN` path are removed; don't recreate them. The `jerney-hcp-terraform` IAM role has a deny-all policy until it's deleted. |
 
 ## Roadmap
@@ -80,6 +80,7 @@ Each task is also a GitHub issue; close it from the PR that finishes it (`Closes
 
 Add one line per finished task, newest first: date, agent, what changed, PR.
 
+- 2026-12-28, Claude Code: cluster destroyed from Jay's Mac with Jay's yes (3 Argo CD resources, then 63), plus four database disks left by clusters from 12-19 to 12-22. No cluster, NAT gateway, disk or VPC left. The first Argo CD removal timed out after 5 minutes waiting for its apps to delete; running the same step again finished it. Nightly destroy added in PR #144, not live until its setup is done.
 - 2026-12-25, Claude Code: Phase 10 incident 2, backend Service selecting no pods ([postmortem](docs/incidents/2026-12-25-backend-service-selector.md)). No alert fired, so this PR adds `JerneyAppUnreachable`. Hermes found the cause on the live outage. Jay fixed it by turning self-heal back on. The new alert is unit-tested, not yet seen in Telegram.
 - 2026-12-25, Claude Code: Phase 10 incident 1, backend scaled to zero ([postmortem](docs/incidents/2026-12-25-backend-scaled-to-zero.md)). Alert in Telegram in about 3 minutes, which also finished Phase 7 (#126 closed). Argo CD restored the backend early, because it had undeployed commits. Hermes found the cause from Telegram with its view-only login. Self-heal is back on.
 - 2026-12-25, Claude Code: Hermes connected to `jerney-dev`, view-only (PR #137), applied from Jay's Mac with Jay's yes: 0 added, 1 changed, 0 destroyed. 25 of 25 access checks passed; the token renews every 6 hours. This PR moves `HERMES_API_CIDR` and `EKS_ADMIN_PRINCIPAL_ARN` from Actions variables to secrets and masks the account ID in Terraform run logs, because this repo's logs are public. Both secrets must exist before a cluster plan runs, or the plan would show the Hermes address being removed.
