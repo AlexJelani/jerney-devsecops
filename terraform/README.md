@@ -123,6 +123,26 @@ inbound security group rule, about $0.004/hour, destroyed with the rest of the c
    `--tls-server-name` keeps TLS verification against the cluster's real certificate even though
    you're connecting to `127.0.0.1`.
 
+## Nightly destroy
+
+`.github/workflows/nightly-destroy.yml` destroys `terraform/cluster` every night at about 02:07 Japan time,
+without an approval click, and deletes database disks left by the cluster. All data in the cluster is lost.
+Foundation and the state bucket stay.
+
+- Keep the cluster longer: `gh variable set KEEP_CLUSTER_UNTIL --body 2027-01-05` (date in Japan time).
+- See what would go: Actions → Nightly destroy → Run workflow, with `dry_run` on.
+- GitHub emails Jay if a run fails. A failed run means the cluster may still be costing money.
+- GitHub can start scheduled runs late, and turns schedules off after 60 days without repository activity.
+
+One-time setup, in this order:
+
+1. Create the GitHub environment `nightly-destroy`, limited to `main`, with no reviewer. Do this before the
+   role exists: an environment without the branch rule would let any branch use the role.
+2. Merge, then approve the foundation apply. It creates the role `jerney-tf-nightly-destroy`, which can only
+   read and delete the cluster's own resources.
+3. Save the role's ARN as the `nightly-destroy` environment secret `TF_NIGHTLY_DESTROY_ROLE_ARN`.
+4. Run the workflow once with `dry_run` on.
+
 ## Teardown
 
 If Argo CD was installed with `bootstrap_k8s=true`, first follow step 6 of the
