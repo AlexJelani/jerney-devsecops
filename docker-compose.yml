@@ -66,7 +66,7 @@ services:
   # ---- Monitoring: Prometheus scrapes the backend, Grafana shows the dashboard ----
 
   prometheus:
-    image: prom/prometheus:v3.16.0-distroless@sha256:e8b8fb0e336fe0affce6f9ea347b11d24975465fd3ba8119420186679c3efd5f
+    image: prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
     <<: *hardening
     user: "65532:65532"                 # the distroless image's nonroot user
     command:
@@ -90,7 +90,7 @@ services:
     mem_limit: 512m
 
   grafana:
-    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     <<: *hardening
     user: "472:0"                       # the image's grafana user
     environment:
